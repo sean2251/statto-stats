@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Player Report Generator</title>
+<meta name="color-scheme" content="dark light">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<div class="center" id="loading"><p class="dim">Loading the season…</p></div>
+<script src="/site.js"></script>
+<script src="/assets/stats.js"></script>
+<script src="/assets/report-template.js"></script>
+<script>
+// The Player Report Generator: for the admin only (captains and coaches), never
+// published. Built here from the latest data -- the Statto export with every
+// "Ignore this event" and "Edit" correction applied, the season's set-up (video
+// links) and every tag -- so it's always current, with nothing to publish.
+(async function () {
+  const status = await Site.requireRole('editor');
+  Site.renderBar(status, 'players');
+  const loading = document.getElementById('loading');
+  try {
+    const r = await fetch(Site.base + '/api/statto', { cache: 'no-store' });
+    if (r.status === 404) { loading.textContent = 'Upload the season’s Statto export in Season setup first.'; return; }
+    if (!r.ok) throw new Error('Couldn’t load the Statto export (' + r.status + ').');
+    const [buf, season, tags] = await Promise.all([r.arrayBuffer(), Site.loadSeason(), Site.loadTags()]);
+    const ignored = StattoStats.ignoredEventIds(tags.annotations);
+    const edits = StattoStats.eventEdits(tags.annotations);
+    const { report, teamName } = await StattoStats.reportFromStatto(buf, { ignored, edits });
+    // The same custom data Season setup works from: set-up (video links),
+    // lines and every tag.
+    const data = Object.assign({ statto: 'custom-data', version: 1 }, season.data || {}, { annotations: tags.annotations });
+    Site.writeReportPage(report, (status.teamName || teamName) + ' — Player Report Generator', {
+      __STATTO_PLAYER_REPORT__: { data },
+      __STATTO_SITE_BAR__: Site.barConfig(status, 'players'),
+    });
+  } catch (e) {
+    loading.textContent = e.message || String(e);
+  }
+})();
+</script>
+</body>
+</html>

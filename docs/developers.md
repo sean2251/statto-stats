@@ -8,7 +8,7 @@ step at deploy time, and one dependency (Wrangler, Cloudflare's CLI).
 | Path | What it is |
 |---|---|
 | `src/worker.js` | The server: teams, sign-in, every API route, the database schema |
-| `web/` | The site's own pages: sign-in and home (`index.html`), Season setup (`editor.html`), the tagging hub and tagging pages (`tag.html`), the Team Report (`view.html`), Site settings, Upload new team (`new.html`), and the shared code and styles (`site.js`, `site.css`) |
+| `web/` | The site's own pages: sign-in and home (`index.html`), Season setup (`editor.html`), the tagging hub and tagging pages (`tag.html`), the Team Report (`view.html`), the Player Report Generator (`players.html`), Site settings, Upload new team (`new.html`), and the shared code and styles (`site.js`, `site.css`) |
 | `report/` | The report page — `report.html` (skeleton), `report.css`, `report.js` (every tab, the tagging editor, saving and live tag sync) — and `stats.js`, the stats engine that turns a `.statto` export into the report's data |
 | `build.mjs` | Builds `public/` from `web/` and `report/` |
 | `public/` | What's actually served. Generated, but committed, so a deploy needs no build step |

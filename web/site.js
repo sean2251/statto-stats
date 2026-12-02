@@ -160,11 +160,11 @@
   const ROLE_LABEL = { editor: 'Admin', tagger: 'Tagger', viewer: 'Team Report viewer' };
   const BAR_LINKS = {
     editor: [['home', '/', 'Home'], ['editor', '/editor', 'Season setup'], ['tag', '/tag', 'Tagging hub'],
-      ['view', '/view', 'Team Report'], ['settings', '/settings', 'Site settings']],
+      ['view', '/view', 'Team Report'], ['players', '/players', 'Player Report Generator'], ['settings', '/settings', 'Site settings']],
     tagger: [['tag', '/tag', 'Tagging hub'], ['view', '/view', 'Team Report']],
     viewer: [['view', '/view', 'Team Report']],
   };
-  const PAGE_PATH = { home: '/', editor: '/editor', tag: '/tag', view: '/view', settings: '/settings' };
+  const PAGE_PATH = { home: '/', editor: '/editor', tag: '/tag', view: '/view', players: '/players', settings: '/settings' };
   // status: /api/status (a team's, or the site's on the site's own pages).
   function barConfig(status, current) {
     const s = status.session;

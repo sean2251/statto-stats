@@ -228,6 +228,8 @@
       season.reportPublishedAt ? 'Published ' + date(season.reportPublishedAt) : 'Not published yet',
       s.role === 'editor' ? 'What your team sees. Publish a new one from Season setup.' : 'Every stat for the season, on any device.'));
     if (s.role === 'editor') {
+      cards.push(card('/players', 'Player Report Generator', 'For captains and coaches',
+        'One player’s season against the team, with every clip. Never published.'));
       cards.push(card('/settings', 'Site settings', 'Passwords, backups and teams',
         'This team’s passwords and backups; the admin password and every team.'));
     }

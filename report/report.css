@@ -2078,3 +2078,39 @@ body.clip-dock-open main { max-width: none; margin-left: 0; margin-right: calc(v
 @media (prefers-reduced-motion: reduce) { .publish-spinner { animation-duration: 2.4s; } }
 .publish-failed .publish-step { color: var(--bad); font-weight: 600; }
 .cropper-actions button:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Player Report Generator (admin) ---------- */
+.player-report .pr-name { font-size: 28px; margin: 18px 0 4px; color: var(--chalk); }
+.pr-part { margin-top: 28px; }
+.pr-part-head h2 { font-size: 22px; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 2px solid rgba(var(--chalk-rgb),0.18); color: var(--chalk); }
+.pr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 18px; align-items: start; }
+.film-table tr.pr-dee td { background: rgba(79,209,174,0.16); }
+.film-table tr.pr-dee td:last-child { color: var(--good); font-weight: 700; }
+.pr-stat-sub { font-size: 11.5px; color: var(--chalk-dim); margin-top: 2px; }
+.pr-pull-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 10px 0; }
+.pr-map .impact-card { max-width: 380px; }
+.pr-map-note:empty { display: none; }
+.pr-map-note { color: var(--bad); }
+.pr-tb-block { margin: 14px 0 18px; }
+.pr-tb-title { font-weight: 700; color: var(--chalk); margin-bottom: 6px; }
+.pr-tb-grid { display: grid; grid-template-columns: minmax(110px, max-content) 1fr 1fr; gap: 6px 14px; align-items: center; }
+.pr-tb-h { font-size: 11.5px; color: var(--chalk-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.pr-tb-label { font-size: 13.5px; color: var(--chalk); }
+.pr-tb-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pr-tb-num { font-size: 12px; color: var(--chalk-dim); font-variant-numeric: tabular-nums; }
+.pr-bar { position: relative; height: 12px; border-radius: 6px; background: rgba(var(--chalk-rgb),0.08); }
+.pr-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--pie-1); }
+.pr-bar.comp .pr-bar-fill { background: var(--good); }
+.pr-bar.comp.below .pr-bar-fill { background: var(--bad); }
+.pr-bar-mark { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--chalk); }
+.pr-diff { font-size: 12px; font-weight: 700; color: var(--chalk-dim); }
+.pr-diff.up { color: var(--good); }
+.pr-diff.down { color: var(--bad); }
+@media (max-width: 560px) {
+  .pr-tb-grid { grid-template-columns: 1fr; }
+  .pr-tb-h { display: none; }
+  .pr-tb-label { margin-top: 8px; font-weight: 700; }
+}
+@media print {
+  #topnav, .site-bar, .controls-row, .clip-dock { display: none !important; }
+}

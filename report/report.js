@@ -22,7 +22,11 @@ const TAGONLY_GAME = (typeof window !== 'undefined' && typeof window.__STATTO_TA
 // No flags: Season setup (web/editor.html), the admin's authoring console with
 // only Set up, Line set up and Handedness (film is tagged in the Tagging hub). All the analysis
 // tabs live in the published Team Report (VIEWER_MODE).
-const SETUP_MODE = !VIEWER_MODE && TAGONLY_GAME == null;
+// The admin's Player Report Generator (web/players.html): one player's report
+// for captains and coaches, built from the latest data and never published.
+// { data }: the same custom-data bundle Season setup works from.
+const PLAYER_REPORT = (typeof window !== 'undefined' && window.__STATTO_PLAYER_REPORT__ && typeof window.__STATTO_PLAYER_REPORT__ === 'object') ? window.__STATTO_PLAYER_REPORT__ : null;
+const SETUP_MODE = !VIEWER_MODE && TAGONLY_GAME == null && !PLAYER_REPORT;
 // Stamped into a published Team Report so viewers can see when it was made.
 const PUBLISHED_AT = (typeof window !== 'undefined' && typeof window.__STATTO_PUBLISHED_AT__ === 'string') ? window.__STATTO_PUBLISHED_AT__ : null;
 // Season setup on the site (web/editor.html): the team's saved data lives on
@@ -305,6 +309,14 @@ function buildNav() {
     const tagBtn = el('button', { class: 'tab active', 'data-target': 'data-editor' }, [document.createTextNode('Video Tagging')]);
     tagBtn.addEventListener('click', () => showView('data-editor'));
     nav.appendChild(tagBtn);
+    nav.appendChild(buildThemeToggle());
+    return;
+  }
+
+  if (PLAYER_REPORT) {
+    const b = el('button', { class: 'tab active', 'data-target': 'player-report' }, [document.createTextNode('Player Report Generator')]);
+    b.addEventListener('click', () => showView('player-report'));
+    nav.appendChild(b);
     nav.appendChild(buildThemeToggle());
     return;
   }
@@ -3867,67 +3879,7 @@ function buildPlayerAnalysisSection() {
       contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode('Select 1–7 players above to compare their stats side by side.')]));
       return;
     }
-    const statsPool = aggregateSeasonStats(selectedGames);
-    const players = selectedPlayers.map(name => statsPool.find(r => r.player === name) || zeroPlayerRow(name));
-
-    contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Season Totals')]));
-    contentArea.appendChild(buildComparisonTable(PLAYER_BASIC_ROWS, players, 'player'));
-
-    const rateHeaderRow = el('div', { class: 'section-title-row' }, [el('span', {}, [document.createTextNode('Efficiency & Averages')])]);
-    const rateTableHolder = el('div', {}, []);
-    let mode = 'thrower';
-    function renderRateTable() {
-      rateTableHolder.innerHTML = '';
-      rateTableHolder.appendChild(buildComparisonTable(mode === 'thrower' ? PLAYER_THROWER_RATE_ROWS : PLAYER_RECEIVER_RATE_ROWS, players, 'player'));
-    }
-    renderRateTable();
-    rateHeaderRow.appendChild(buildToggle('Thrower', 'Receiver', (which) => {
-      mode = which === 'a' ? 'thrower' : 'receiver';
-      renderRateTable();
-    }));
-    contentArea.appendChild(rateHeaderRow);
-    contentArea.appendChild(rateTableHolder);
-
-    contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Directions')]));
-    contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
-      'Which way each player’s throws and receptions tend to go. Each wedge points in the direction the disc traveled (straight up = toward the attacking endzone), and how far it reaches out from the center shows how often that player threw or received in that direction, relative to their own other directions — not compared across players. Hover a wedge for the exact count.'
-    )]));
-    contentArea.appendChild(buildDirectionsSection(players, selectedGames));
-
-    contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Connections')]));
-    contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
-      'Who each player’s top 7 connections are. On the left, the players who throw to them most; on the right, the players they throw to most — the player named on the card sits in the middle. Ribbon thickness shows how much of that player’s total volume each connection accounts for, and color splits completed (green) from incomplete (red). Hover a ribbon or a name’s bar for the exact throw counts.'
-    )]));
-    contentArea.appendChild(buildConnectionsSection(players, selectedGames));
-
-    // From the film: what the video tagging says about each player's throwing.
-    const events = filmEvents(selectedGames);
-    if (events.some(e => e.rec)) {
-      contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('From the film')]));
-      contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
-        'From the video tagging: each player’s completion rate by throw type (tagged throws only), the reasons for their turnovers, and links to their throwaways and drops in the game video.'
-      )]));
-      const film = selectedPlayers.map(name => {
-        const clip = e => ({ gi: e.gi, ts: e.rec && e.rec.timestamp, label: 'vs ' + e.game.opponent + ' · Pt ' + e.pt.number + ' · ' + passOutcomeWord(e.ev.item) +
-          (e.rec && e.rec.turnoverReason && [].concat(e.rec.turnoverReason).length ? ' (' + [].concat(e.rec.turnoverReason).join(', ') + ')' : '') });
-        const giveaways = events.filter(e => e.ev.kind === 'pass' && e.ev.item.thrower === name && e.ev.item.throwerError);
-        const drops = events.filter(e => e.ev.kind === 'pass' && e.ev.item.receiver === name && e.ev.item.receiverError);
-        return {
-          player: name,
-          film: filmThrowProfile(events, p => p.thrower === name),
-          drops: drops.length,
-          dropsTagged: drops.filter(e => e.rec).length,
-          clips: giveaways.concat(drops).filter(e => e.rec && e.rec.timestamp != null).map(clip),
-        };
-      });
-      const rows = filmProfileRows(x => x.film).concat([
-        { label: 'Drops (as receiver)', get: x => x.drops },
-        { label: 'Throwaways & drops on film', render: x => filmClipList(x.clips, 5) },
-      ]);
-      contentArea.appendChild(buildComparisonTable(rows, film, 'player'));
-    }
-
-    contentArea.appendChild(buildImpactSection(players, selectedGames));
+    renderPlayerAnalysisContent(contentArea, selectedPlayers, selectedGames, { impact: true });
   }
 
   controlsRow.appendChild(buildPlayerSelector((names) => { selectedPlayers = names; render(); }, { initialSelected: selectedPlayers }));
@@ -3943,6 +3895,74 @@ function buildPlayerAnalysisSection() {
   section.appendChild(contentArea);
   render();
   return section;
+}
+
+// The body of Player Analysis for the chosen players and games -- shared by
+// the Team Report's tab and the admin's Player Report Generator (which has
+// its own clickable map, so leaves the impact map out).
+function renderPlayerAnalysisContent(contentArea, selectedPlayers, selectedGames, opts) {
+  opts = opts || {};
+  const statsPool = aggregateSeasonStats(selectedGames);
+  const players = selectedPlayers.map(name => statsPool.find(r => r.player === name) || zeroPlayerRow(name));
+
+  contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Season Totals')]));
+  contentArea.appendChild(buildComparisonTable(PLAYER_BASIC_ROWS, players, 'player'));
+
+  const rateHeaderRow = el('div', { class: 'section-title-row' }, [el('span', {}, [document.createTextNode('Efficiency & Averages')])]);
+  const rateTableHolder = el('div', {}, []);
+  let mode = 'thrower';
+  function renderRateTable() {
+    rateTableHolder.innerHTML = '';
+    rateTableHolder.appendChild(buildComparisonTable(mode === 'thrower' ? PLAYER_THROWER_RATE_ROWS : PLAYER_RECEIVER_RATE_ROWS, players, 'player'));
+  }
+  renderRateTable();
+  rateHeaderRow.appendChild(buildToggle('Thrower', 'Receiver', (which) => {
+    mode = which === 'a' ? 'thrower' : 'receiver';
+    renderRateTable();
+  }));
+  contentArea.appendChild(rateHeaderRow);
+  contentArea.appendChild(rateTableHolder);
+
+  contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Directions')]));
+  contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
+    'Which way each player’s throws and receptions tend to go. Each wedge points in the direction the disc traveled (straight up = toward the attacking endzone), and how far it reaches out from the center shows how often that player threw or received in that direction, relative to their own other directions — not compared across players. Hover a wedge for the exact count.'
+  )]));
+  contentArea.appendChild(buildDirectionsSection(players, selectedGames));
+
+  contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Connections')]));
+  contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
+    'Who each player’s top 7 connections are. On the left, the players who throw to them most; on the right, the players they throw to most — the player named on the card sits in the middle. Ribbon thickness shows how much of that player’s total volume each connection accounts for, and color splits completed (green) from incomplete (red). Hover a ribbon or a name’s bar for the exact throw counts.'
+  )]));
+  contentArea.appendChild(buildConnectionsSection(players, selectedGames));
+
+  // From the film: what the video tagging says about each player's throwing.
+  const events = filmEvents(selectedGames);
+  if (events.some(e => e.rec)) {
+    contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('From the film')]));
+    contentArea.appendChild(el('p', { class: 'pitch-caption' }, [document.createTextNode(
+      'From the video tagging: each player’s completion rate by throw type (tagged throws only), the reasons for their turnovers, and links to their throwaways and drops in the game video.'
+    )]));
+    const film = selectedPlayers.map(name => {
+      const clip = e => ({ gi: e.gi, ts: e.rec && e.rec.timestamp, label: 'vs ' + e.game.opponent + ' · Pt ' + e.pt.number + ' · ' + passOutcomeWord(e.ev.item) +
+        (e.rec && e.rec.turnoverReason && [].concat(e.rec.turnoverReason).length ? ' (' + [].concat(e.rec.turnoverReason).join(', ') + ')' : '') });
+      const giveaways = events.filter(e => e.ev.kind === 'pass' && e.ev.item.thrower === name && e.ev.item.throwerError);
+      const drops = events.filter(e => e.ev.kind === 'pass' && e.ev.item.receiver === name && e.ev.item.receiverError);
+      return {
+        player: name,
+        film: filmThrowProfile(events, p => p.thrower === name),
+        drops: drops.length,
+        dropsTagged: drops.filter(e => e.rec).length,
+        clips: giveaways.concat(drops).filter(e => e.rec && e.rec.timestamp != null).map(clip),
+      };
+    });
+    const rows = filmProfileRows(x => x.film).concat([
+      { label: 'Drops (as receiver)', get: x => x.drops },
+      { label: 'Throwaways & drops on film', render: x => filmClipList(x.clips, 5) },
+    ]);
+    contentArea.appendChild(buildComparisonTable(rows, film, 'player'));
+  }
+
+  if (opts.impact) contentArea.appendChild(buildImpactSection(players, selectedGames));
 }
 
 // ---------- Set up section: tournaments, per-game video links, player photos ----------
@@ -5178,7 +5198,7 @@ function appInstallMemoryStorage() {
 
 function appSeedStorage() {
   appInstallMemoryStorage();
-  const data = (APP && APP.data) || (SYNC && SYNC.data) || {};
+  const data = (APP && APP.data) || (SYNC && SYNC.data) || (PLAYER_REPORT && PLAYER_REPORT.data) || {};
   customDataSections().forEach(({ name, key }) => {
     if (data[name] && typeof data[name] === 'object') localStorage.setItem(key, JSON.stringify(data[name]));
   });
@@ -10197,7 +10217,11 @@ function buildHandednessSection() {
 // Click a heading to sort by that column (numbers largest first, names A–Z);
 // click it again to reverse. Footer rows (cls 'film-foot': "Not tagged" and
 // the like) stay at the bottom, and blank cells sort last either way.
+// A cell can also be { v, sort }: v is shown, sort is what it sorts by (e.g.
+// a game-and-point link that should sort in season order, not alphabetically).
+function filmCellIsKeyed(c) { return c != null && typeof c === 'object' && !(c instanceof Node) && 'v' in c; }
 function filmSortValue(c) {
+  if (filmCellIsKeyed(c)) return c.sort == null ? null : c.sort;
   if (c == null || c === '' || c === '–') return null;
   if (typeof c === 'number') return c;
   const str = c instanceof Node ? c.textContent : String(c);
@@ -10236,8 +10260,10 @@ function filmTable(headers, rows) {
       arrows[i].textContent = i === sortCol ? (sortDir === -1 ? '▼' : '▲') : '';
     });
     tbody.innerHTML = '';
-    body.concat(foot).forEach(r => tbody.appendChild(el('tr', r.cls ? { class: r.cls } : {}, r.cells.map((c, i) =>
-      el('td', i === 0 ? { class: 'row-label' } : {}, [c instanceof Node ? c : document.createTextNode(c == null ? '–' : String(c))])))));
+    body.concat(foot).forEach(r => tbody.appendChild(el('tr', r.cls ? { class: r.cls } : {}, r.cells.map((c, i) => {
+      if (filmCellIsKeyed(c)) c = c.v;
+      return el('td', i === 0 ? { class: 'row-label' } : {}, [c instanceof Node ? c : document.createTextNode(c == null ? '–' : String(c))]);
+    }))));
   }
   render();
   const table = el('table', { class: 'stats film-table sortable' }, [el('thead', {}, [el('tr', {}, ths)]), tbody]);
@@ -10399,6 +10425,475 @@ function buildMyClipsSection() {
   }
   render();
   return section;
+}
+
+// ---------- Player Report Generator (admin only): one player, unfiltered ----------
+// For captains and coaches -- never published, so players don't see it. The
+// Player Analysis body for one player, then Defense, Offense, a Throws
+// breakdown against the team, turnovers that weren't their fault, and (if they
+// pull) a Puller section. Every list links to the moment in the game video.
+const PR_PULL_GOAL_Y = 90 / FIELD_LENGTH_YD_JS;   // the goal line we pull from
+const PR_THEIR_PULL = '#39E75F';                 // their pulls on the map: bright green
+const PR_TB_FIELDS = [
+  { key: 'hand', label: 'Throw' },
+  { key: 'release', label: 'Release' },
+  { key: 'distance', label: 'Distance' },
+  { key: 'stall', label: 'Stall count' },
+];
+function prGameLabel(game, pt) { return 'vs ' + game.opponent + ' · Pt ' + pt.number; }
+function prYards(p) { return (p.startY - p.endY) * FIELD_LENGTH_YD_JS; }
+function prOnLine(pt, name) { return (pt.lineup || []).some(e => e.player === name); }
+// A link that plays a moment in the docked player, or a note saying why not.
+function prPlay(gi, ts, title, note) {
+  const vid = filmVideoId(gi);
+  if (!vid) { if (note) note.textContent = 'No video link for this game yet — add one in Season setup.'; return; }
+  if (ts == null || !isFinite(Number(ts))) { if (note) note.textContent = 'This one has no video timestamp tagged yet.'; return; }
+  if (note) note.textContent = '';
+  openClipPlayer(vid, Math.max(0, Number(ts)), title);
+}
+// Every player's blocks and defensive possessions played (for the team and
+// same-gender rates), over the chosen games.
+function prDefenseRates(gameIndices) {
+  const by = new Map();
+  const row = n => { if (!by.has(n)) by.set(n, { blocks: 0, poss: 0 }); return by.get(n); };
+  gameIndices.forEach(gi => (REPORT.games[gi].points || []).forEach(pt => {
+    (pt.lineup || []).forEach(e => { if (e.player) row(e.player).poss += pt.defensivePossessions || 0; });
+    (pt.blocks || []).forEach(b => { if (b.player) row(b.player).blocks++; });
+  }));
+  return by;
+}
+// Every defensive possession `name` was on the field for, in order, with what
+// ended it. A block follows the possession it ended in the point's events.
+function prDefPossessions(name, gameIndices) {
+  const ann = loadAnnotations();
+  const out = [];
+  gameIndices.forEach(gi => {
+    const game = REPORT.games[gi];
+    (game.points || []).forEach(pt => {
+      if (!prOnLine(pt, name) || !(pt.defensivePossessions > 0)) return;
+      const pull = (ann.points || {})[pt.uuid + '#pull'] || {};
+      const rows = [];
+      let cur = null;
+      buildPointEvents(pt).forEach(ev => {
+        if (ev.kind === 'def') {
+          const rec = annotationRecordFor(ann, ev) || {};
+          let ts = rec.timestamp;
+          if (ts == null && ev.defN === 1 && !pt.isOffense && !pull.ignored) ts = pull.timestamp;
+          cur = { gi, game, pt, d: ev.defN, ts: ts != null ? ts : null, scheme: rec.defScheme || '', end: '', theirD: false };
+          if (pt.result === -1 && ev.defN === pt.defensivePossessions) cur.end = 'They scored';
+          rows.push(cur);
+        } else if (ev.kind === 'block') {
+          const target = cur || rows[0];
+          if (!target) return;
+          const who = ev.item.player || '?';
+          target.end = (ev.item.callahan ? 'Callahan by ' : 'Block by ') + (who === name ? 'them' : who);
+          if (who === name) target.theirD = true;
+        } else if (ev.kind === 'oppTurn') {
+          const target = rows.find(r => r.d === ev.defN);
+          if (target && !target.end) target.end = 'Their turnover (unforced)';
+        }
+      });
+      rows.forEach(r => out.push(r));
+    });
+  });
+  return out;
+}
+// Every offensive possession `name` was on the field for: their touches, the
+// team's, and the forward yards they caught and threw (completed passes only).
+function prOffPossessions(name, gameIndices) {
+  const ann = loadAnnotations();
+  const out = [];
+  gameIndices.forEach(gi => {
+    const game = REPORT.games[gi];
+    (game.points || []).forEach(pt => {
+      if (!prOnLine(pt, name)) return;
+      const byPoss = new Map();
+      (pt.passes || []).forEach(p => {
+        if (!byPoss.has(p.possession)) byPoss.set(p.possession, []);
+        byPoss.get(p.possession).push(p);
+      });
+      const nums = [...byPoss.keys()].sort((a, b) => a - b);
+      nums.forEach((num, k) => {
+        const passes = byPoss.get(num);
+        const last = passes[passes.length - 1];
+        // A touch is each time someone has the disc: every throw, plus the
+        // last catch of a possession that wasn't turned over (the goal).
+        const held = last && !last.turnover;
+        const teamTouches = passes.length + (held ? 1 : 0);
+        const touches = passes.filter(p => p.thrower === name).length + (held && last.receiver === name ? 1 : 0);
+        let recYd = 0, thrYd = 0, ts = null;
+        passes.forEach(p => {
+          if (!p.turnover) {
+            if (p.receiver === name) recYd += prYards(p);
+            if (p.thrower === name) thrYd += prYards(p);
+          }
+          const rec = p.uuid ? annotationRecordFor(ann, { kind: 'pass', uuid: p.uuid }) : null;
+          if (rec && rec.timestamp != null && (ts == null || rec.timestamp < ts)) ts = rec.timestamp;
+        });
+        let result = '';
+        if (last && last.assist) result = last.receiver === name ? 'They scored' : last.thrower === name ? 'Their assist' : 'Scored';
+        else if (last && last.turnover) result = (last.thrower === name && last.throwerError) ? 'Their throwaway' : (last.receiver === name && last.receiverError) ? 'Their drop' : 'Turnover';
+        out.push({ gi, game, pt, k: k + 1, multi: nums.length > 1, ts, touches, teamTouches, recYd, thrYd, result });
+      });
+    });
+  });
+  return out;
+}
+// Tag counts and completions for one tag field over a set of tagged throws.
+function prThrowSpread(events, field) {
+  const vals = new Map();
+  let tagged = 0;
+  events.forEach(e => {
+    const v = e.rec && e.rec[field];
+    if (!v) return;
+    tagged++;
+    const r = vals.get(v) || { n: 0, comp: 0 };
+    r.n++;
+    if (!e.ev.item.turnover) r.comp++;
+    vals.set(v, r);
+  });
+  return { vals, tagged };
+}
+// A horizontal bar (theirs) with a tick for the team's value.
+function prBar(pct, teamPct, cls) {
+  const bar = el('div', { class: 'pr-bar' + (cls ? ' ' + cls : '') }, [el('div', { class: 'pr-bar-fill' }, [])]);
+  bar.firstChild.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+  if (teamPct != null) {
+    const mark = el('div', { class: 'pr-bar-mark', title: 'Team: ' + Math.round(teamPct) + '%' }, []);
+    mark.style.left = Math.max(0, Math.min(100, teamPct)) + '%';
+    bar.appendChild(mark);
+  }
+  return bar;
+}
+function prDiff(v, team, unit) {
+  if (v == null || team == null) return el('span', { class: 'pr-diff' }, []);
+  const d = Math.round(v - team);
+  return el('span', { class: 'pr-diff ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') }, [document.createTextNode((d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d) + unit)]);
+}
+function prStat(label, value, sub) {
+  return el('div', { class: 'pull-stat' }, [
+    el('div', { class: 'pull-stat-value' }, [document.createTextNode(value)]),
+    el('div', { class: 'pull-stat-label' }, [document.createTextNode(label)]),
+    sub ? el('div', { class: 'pr-stat-sub' }, [document.createTextNode(sub)]) : null,
+  ]);
+}
+function prRate(n, d, digits) { return d ? (n / d).toFixed(digits == null ? 2 : digits) : '–'; }
+
+function buildPlayerReportSection() {
+  const section = el('section', { class: 'view active', id: 'player-report' }, []);
+  section.appendChild(text('p', 'eyebrow', 'Player Report Generator'));
+  section.appendChild(text('p', 'hero-sub', 'One player’s season for captains and coaches to review — set against the team and their gender. Only admins can open this page; it is never part of the published Team Report.'));
+  const names = allPlayerNames();
+  let player = names[0] || '';
+  try { const saved = sessionStorage.getItem('statto-player-report'); if (saved && names.includes(saved)) player = saved; } catch (e) {}
+  let games = REPORT.games.map((g, i) => i);
+  const header = el('div', { class: 'section-title-row' }, [el('span', {}, [document.createTextNode('Player')])]);
+  const controls = el('div', { class: 'controls-row' }, []);
+  const playerSel = el('select', { class: 'de-select pr-player', 'aria-label': 'Player' }, names.map(n => el('option', { value: n }, [document.createTextNode(n)])));
+  playerSel.value = player;
+  playerSel.addEventListener('change', () => {
+    player = playerSel.value;
+    try { sessionStorage.setItem('statto-player-report', player); } catch (e) {}
+    render();
+  });
+  controls.appendChild(playerSel);
+  controls.appendChild(buildGameFilterDropdown((idx) => { games = idx; render(); }));
+  const printBtn = el('button', { class: 'pill-btn', type: 'button' }, [document.createTextNode('Print')]);
+  printBtn.addEventListener('click', () => window.print());
+  controls.appendChild(printBtn);
+  header.appendChild(controls);
+  section.appendChild(header);
+  const content = el('div', { class: 'player-report' }, []);
+  section.appendChild(content);
+
+  function render() {
+    content.innerHTML = '';
+    if (!player) { content.appendChild(text('p', 'pitch-caption', 'No players in the Statto export yet.')); return; }
+    if (!games.length) { content.appendChild(text('p', 'pitch-caption', 'Choose at least one game.')); return; }
+    content.appendChild(el('h1', { class: 'pr-name' }, [document.createTextNode(player)]));
+    const analysis = el('div', { class: 'pr-part' }, []);
+    renderPlayerAnalysisContent(analysis, [player], games, { impact: false });
+    content.appendChild(analysis);
+    const events = filmEvents(games);
+    content.appendChild(prDefense(player, games, events));
+    content.appendChild(prOffense(player, games, events));
+    const pull = prPuller(player, games, events);
+    if (pull) content.appendChild(pull);
+  }
+  render();
+  return section;
+}
+
+function prPartHead(title, sub) {
+  return el('div', { class: 'pr-part-head' }, [el('h2', {}, [document.createTextNode(title)]), sub ? text('p', 'pitch-caption', sub) : null]);
+}
+
+// ---- Defense ----
+function prDefense(name, games, events) {
+  const part = el('div', { class: 'pr-part', id: 'pr-defense' }, [prPartHead('Defense')]);
+  const h3 = t => part.appendChild(el('h3', { class: 'section-title' }, [document.createTextNode(t)]));
+  const genders = REPORT.playerGenders || {};
+  const gender = genders[name];
+  const rates = prDefenseRates(games);
+  const me = rates.get(name) || { blocks: 0, poss: 0 };
+  const pool = filter => { let b = 0, p = 0; rates.forEach((r, n) => { if (filter(n)) { b += r.blocks; p += r.poss; } }); return { b, p }; };
+  const team = pool(() => true);
+  const same = gender == null ? null : pool(n => genders[n] === gender);
+  const genderWord = gender === 1 ? 'women' : 'men';
+  // Rank among everyone who played at least 10 defensive possessions.
+  const ranked = [...rates.entries()].filter(([, r]) => r.poss >= 10).map(([n, r]) => ({ n, rate: r.blocks / r.poss })).sort((a, b) => b.rate - a.rate);
+  const rank = ranked.findIndex(x => x.n === name);
+
+  h3('Blocks');
+  const myBlocks = events.filter(e => e.ev.kind === 'block' && e.ev.item.player === name);
+  const types = new Map();
+  let untagged = 0;
+  myBlocks.forEach(e => { const t = e.rec && e.rec.type; if (t) types.set(t, (types.get(t) || 0) + 1); else untagged++; });
+  const typeRows = BLOCK_VOCAB.type.filter(t => types.has(t)).concat([...types.keys()].filter(t => !BLOCK_VOCAB.type.includes(t)))
+    .map(t => ({ cells: [t, types.get(t), fmtPct(filmPct(types.get(t), myBlocks.length))] }));
+  if (untagged) typeRows.push({ cls: 'film-foot', cells: ['Type not tagged', untagged, fmtPct(filmPct(untagged, myBlocks.length))] });
+  const rateLine = (label, b, p) => ({ cells: [label, b, p, prRate(b, p, 3), p ? (100 * b / p).toFixed(1) + '%' : '–'] });
+  const rateRows = [rateLine(name, me.blocks, me.poss), rateLine('Team (everyone)', team.b, team.p)];
+  if (same) rateRows.push(rateLine('Team ' + genderWord, same.b, same.p));
+  part.appendChild(el('div', { class: 'pr-two' }, [
+    el('div', {}, [
+      text('p', 'pitch-caption', myBlocks.length + ' block' + (myBlocks.length === 1 ? '' : 's') + ', by type from the video tagging.'),
+      myBlocks.length ? filmTable(['Block type', 'Blocks', 'Share'], typeRows) : text('p', 'pitch-caption', 'No blocks in these games.'),
+    ]),
+    el('div', {}, [
+      text('p', 'pitch-caption', 'Blocks per defensive possession played. The team rows pool every player’s blocks and possessions.' +
+        (rank >= 0 ? ' Ranked ' + (rank + 1) + ' of ' + ranked.length + ' players with 10+ defensive possessions.' : '')),
+      filmTable(['', 'Blocks', 'D possessions', 'Per possession', 'Per 100'], rateRows),
+    ]),
+  ]));
+
+  h3('Defensive possessions');
+  const poss = prDefPossessions(name, games);
+  const dees = poss.filter(r => r.theirD).length;
+  part.appendChild(text('p', 'pitch-caption', poss.length + ' opponent possessions with ' + name + ' on the field' +
+    (dees ? '; the ' + dees + ' highlighted ended with their block.' : '.') + ' Click a heading to sort.'));
+  const rows = poss.map(r => ({
+    cls: r.theirD ? 'pr-dee' : '',
+    cells: [
+      { v: filmClipEl(r.gi, r.ts, prGameLabel(r.game, r.pt) + (r.pt.defensivePossessions > 1 ? ' · D' + r.d : '')), sort: r.gi * 1e6 + r.pt.number * 100 + r.d },
+      r.pt.isOffense ? 'Offense' : 'Defense',
+      r.scheme || '–',
+      r.end || '–',
+      { v: r.theirD ? 'D' : '', sort: r.theirD ? 1 : 0 },
+    ],
+  }));
+  if (rows.length) part.appendChild(filmTable(['Game · Point', 'Point started on', 'Scheme', 'How it ended', 'Their D'], rows));
+  return part;
+}
+
+// ---- Offense ----
+function prOffense(name, games, events) {
+  const part = el('div', { class: 'pr-part', id: 'pr-offense' }, [prPartHead('Offense')]);
+  const h3 = t => part.appendChild(el('h3', { class: 'section-title' }, [document.createTextNode(t)]));
+
+  h3('Offensive possessions');
+  const poss = prOffPossessions(name, games);
+  part.appendChild(text('p', 'pitch-caption', 'Every possession of ours with ' + name + ' on the field. A touch is each time a player has the disc (every throw, plus the goal catch); yards are forward yards on completed passes. Click a heading to sort.'));
+  const yd = v => Math.round(v);
+  const rows = poss.map(r => ({
+    cells: [
+      { v: filmClipEl(r.gi, r.ts, prGameLabel(r.game, r.pt) + (r.multi ? ' · O' + r.k : '')), sort: r.gi * 1e6 + r.pt.number * 100 + r.k },
+      r.touches,
+      { v: r.teamTouches ? Math.round(100 * r.touches / r.teamTouches) + '%' : '–', sort: r.teamTouches ? r.touches / r.teamTouches : null },
+      yd(r.recYd),
+      yd(r.thrYd),
+      r.result || '–',
+    ],
+  }));
+  if (rows.length) {
+    const sum = f => poss.reduce((a, r) => a + f(r), 0);
+    const tt = sum(r => r.touches), all = sum(r => r.teamTouches);
+    rows.push({ cls: 'film-foot', cells: ['All ' + poss.length + ' possessions', tt, all ? Math.round(100 * tt / all) + '%' : '–', yd(sum(r => r.recYd)), yd(sum(r => r.thrYd)), ''] });
+    part.appendChild(filmTable(['Game · Point', 'Touches', 'Share of touches', 'Yards received', 'Yards thrown', 'Result'], rows));
+  }
+
+  h3('Thrower / receiver map');
+  part.appendChild(prClickMap(name, games));
+
+  h3('Throws breakdown');
+  part.appendChild(prThrowsBreakdown(name, events));
+
+  h3('Turnovers that weren’t their fault');
+  part.appendChild(prNotTheirFault(name, events));
+  return part;
+}
+
+function prClickMap(name, games) {
+  const wrap = el('div', { class: 'pr-map' }, []);
+  const note = el('p', { class: 'pitch-caption pr-map-note' }, []);
+  const card = el('div', { class: 'impact-card' }, []);
+  const { svg, routeLayer } = buildPitch();
+  card.appendChild(svg);
+  let categories = new Set(['all']);
+  let role = 'thrower';
+  const countEl = el('p', { class: 'pitch-caption' }, []);
+  function draw() {
+    const { passes, blocks } = computeImpactData(name, games, categories, role);
+    countEl.textContent = passes.length + ' ' + (role === 'receiver' ? 'throws to ' + name : 'throws by ' + name) + '. Click an arrow to play it beside the map.';
+    renderPlayerImpact(routeLayer, passes, blocks, {
+      videoMode: true,
+      onPassClick: (p, gi, rec) => prPlay(gi, rec && rec.timestamp, prGameLabel(REPORT.games[gi], (REPORT.games[gi].points || []).find(pt => (pt.passes || []).includes(p)) || { number: '?' }) + ' · ' + (p.thrower || '?') + ' → ' + (p.receiver || '?'), note),
+    });
+  }
+  const ctl = el('div', { class: 'controls-row' }, [
+    buildImpactCategoryDropdown((cats) => { categories = cats; draw(); }),
+    buildToggle('Thrower', 'Receiver', (which) => { role = which === 'a' ? 'thrower' : 'receiver'; draw(); }),
+  ]);
+  wrap.appendChild(ctl);
+  wrap.appendChild(countEl);
+  wrap.appendChild(note);
+  wrap.appendChild(card);
+  wrap.appendChild(buildFieldLegend());
+  draw();
+  return wrap;
+}
+
+function prThrowsBreakdown(name, events) {
+  const wrap = el('div', { class: 'pr-tb' }, []);
+  const passes = events.filter(e => e.ev.kind === 'pass');
+  const mine = passes.filter(e => e.ev.item.thrower === name);
+  const mineTagged = mine.filter(e => e.rec);
+  const teamTagged = passes.filter(e => e.rec);
+  wrap.appendChild(text('p', 'pitch-caption', mineTagged.length + ' of ' + mine.length + ' of ' + name + '’s throws are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
+    'For each kind of throw: how much of their throwing it is (bar) against the team’s mix (tick), and how often it’s completed against the team’s completion rate for that throw.'));
+  if (!mineTagged.length) return wrap;
+  PR_TB_FIELDS.forEach(f => {
+    const me = prThrowSpread(mineTagged, f.key);
+    if (!me.tagged) return;
+    const tm = prThrowSpread(teamTagged, f.key);
+    const vocab = ANNOTATION_VOCAB[f.key] || [];
+    const keys = vocab.filter(v => me.vals.has(v) || tm.vals.has(v)).concat([...me.vals.keys()].filter(v => !vocab.includes(v)));
+    const grid = el('div', { class: 'pr-tb-grid' }, [
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode(f.label)]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Share of their throws (tick: team)')]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Completion (tick: team)')]),
+    ]);
+    keys.forEach(k => {
+      const m = me.vals.get(k) || { n: 0, comp: 0 };
+      const t = tm.vals.get(k) || { n: 0, comp: 0 };
+      const share = 100 * m.n / me.tagged, tShare = tm.tagged ? 100 * t.n / tm.tagged : null;
+      const comp = m.n ? 100 * m.comp / m.n : null, tComp = t.n ? 100 * t.comp / t.n : null;
+      grid.appendChild(el('div', { class: 'pr-tb-label' }, [document.createTextNode(vocabLabel(f.key, k))]));
+      grid.appendChild(el('div', { class: 'pr-tb-cell' }, [
+        prBar(share, tShare, 'share'),
+        el('span', { class: 'pr-tb-num' }, [document.createTextNode(Math.round(share) + '% (' + m.n + ')' + (tShare != null ? ' · team ' + Math.round(tShare) + '%' : ''))]),
+      ]));
+      grid.appendChild(el('div', { class: 'pr-tb-cell' }, m.n ? [
+        prBar(comp, tComp, comp != null && tComp != null && comp < tComp ? 'comp below' : 'comp'),
+        el('span', { class: 'pr-tb-num' }, [document.createTextNode(Math.round(comp) + '% (' + m.comp + '/' + m.n + ')' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : '') + ' ')]),
+        prDiff(comp, tComp, ' pts'),
+      ] : [el('span', { class: 'pr-tb-num film-dim' }, [document.createTextNode('none thrown' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : ''))])]));
+    });
+    wrap.appendChild(el('div', { class: 'pr-tb-block' }, [
+      el('div', { class: 'pr-tb-title' }, [document.createTextNode(f.label + ' — ' + me.tagged + ' tagged')]), grid]));
+  });
+  return wrap;
+}
+
+function prNotTheirFault(name, events) {
+  const wrap = el('div', {}, []);
+  const list = events.filter(e => e.ev.kind === 'pass' && e.ev.item.turnover && (
+    (e.ev.item.thrower === name && e.ev.item.receiverError && !e.ev.item.throwerError) ||
+    (e.ev.item.receiver === name && e.ev.item.throwerError && !e.ev.item.receiverError)));
+  wrap.appendChild(text('p', 'pitch-caption', list.length
+    ? 'Turnovers ' + name + ' was part of that were scored as the other player’s error: their throws the receiver dropped, and throws to them the thrower missed.'
+    : 'No turnovers in these games where ' + name + ' was part of a play scored as someone else’s error.'));
+  if (!list.length) return wrap;
+  const rows = list.map(e => {
+    const p = e.ev.item;
+    const theirThrow = p.thrower === name;
+    const reasons = e.rec ? [].concat(e.rec.turnoverReason || []).filter(Boolean).join(', ') : '';
+    return { cells: [
+      { v: filmClipEl(e.gi, e.rec && e.rec.timestamp, prGameLabel(e.game, e.pt)), sort: e.gi * 1e6 + e.pt.number * 100 },
+      theirThrow ? 'Their throw — receiver error' : 'Thrown to them — thrower error',
+      theirThrow ? (p.receiver || '?') : (p.thrower || '?'),
+      reasons || '–',
+    ] };
+  });
+  wrap.appendChild(filmTable(['Game · Point', 'What happened', 'Other player', 'Tagged reason'], rows));
+  return wrap;
+}
+
+// ---- Puller ----
+function prPuller(name, games, events) {
+  const pulls = events.filter(e => e.ev.kind === 'pull' && e.rec && e.rec.puller);
+  const theirs = pulls.filter(e => e.rec.puller === name);
+  if (!theirs.length) return null;
+  const genders = REPORT.playerGenders || {};
+  const gender = genders[name];
+  const known = gender != null;
+  const sameG = n => !known || genders[n] === gender;
+  const genderWord = gender === 1 ? 'women' : 'men';
+  const ratioWord = gender === 1 ? '4 WMP' : '4 MMP';
+  const part = el('div', { class: 'pr-part', id: 'pr-puller' }, [prPartHead('Puller')]);
+
+  // Defensive points they played whose ratio matches their gender.
+  let matchPts = 0, matchTagged = 0, matchTheirs = 0;
+  games.forEach(gi => (REPORT.games[gi].points || []).forEach(pt => {
+    if (pt.isOffense || !prOnLine(pt, name)) return;
+    if (known) {
+      const wmp = (pt.lineup || []).filter(e => genders[e.player] === 1).length;
+      if (wmp !== (gender === 1 ? 4 : 3)) return;
+    }
+    matchPts++;
+    const e = pulls.find(x => x.pt === pt);
+    if (e) { matchTagged++; if (e.rec.puller === name) matchTheirs++; }
+  }));
+  const depth = list => { const d = list.filter(e => !e.rec.outOfBounds && e.rec.landY != null).map(e => (PR_PULL_GOAL_Y - e.rec.landY) * FIELD_LENGTH_YD_JS); return d.length ? d.reduce((a, b) => a + b, 0) / d.length : null; };
+  const inb = list => list.length ? 100 * list.filter(e => !e.rec.outOfBounds).length / list.length : null;
+  const sameList = pulls.filter(e => sameG(e.rec.puller));
+  const myDepth = depth(theirs), tDepth = depth(sameList);
+  const myIn = inb(theirs), tIn = inb(sameList);
+  const teamLabel = known ? 'team ' + genderWord : 'team';
+
+  part.appendChild(text('p', 'pitch-caption', 'From the tagged pulls in these games. The team figures are every ' + (known ? genderWord.replace(/en$/, 'an') + '’s' : '') + ' tagged pull' + (known ? '' : 's') + ', theirs included. Depth is from our goal line to where an in-bounds pull landed.'));
+  part.appendChild(el('div', { class: 'pull-stats pr-pull-stats' }, [
+    prStat('of ' + (known ? ratioWord + ' ' : '') + 'defensive points they played', matchTheirs + ' of ' + matchPts,
+      matchPts ? Math.round(100 * matchTheirs / matchPts) + '% · ' + matchTagged + ' of those points have a tagged pull' : null),
+    prStat('average depth (yd)', myDepth == null ? '–' : myDepth.toFixed(1), tDepth == null ? null : teamLabel + ' ' + tDepth.toFixed(1) + ' yd'),
+    prStat('in bounds', myIn == null ? '–' : Math.round(myIn) + '%', tIn == null ? null : teamLabel + ' ' + Math.round(tIn) + '%'),
+    prStat('pulls tagged', String(theirs.length), theirs.filter(e => e.rec.outOfBounds).length + ' out of bounds'),
+  ]));
+
+  const note = el('p', { class: 'pitch-caption pr-map-note' }, []);
+  const { svg, routeLayer } = buildPitch();
+  svg.style.maxWidth = '320px';
+  const spot = e => e.rec.outOfBounds ? (e.rec.tapInY != null ? { x: PULL_TAP_IN_X, y: e.rec.tapInY, oob: true } : null)
+    : (e.rec.landX != null && e.rec.landY != null ? { x: e.rec.landX, y: e.rec.landY, oob: false } : null);
+  sameList.filter(e => e.rec.puller !== name).forEach(e => {
+    const s = spot(e);
+    if (!s) return;
+    const c = svgEl('circle', { cx: s.x * PITCH_W, cy: s.y * PITCH_H, r: 4.5, fill: '#9C9CA1', opacity: 0.5, class: 'pr-pull-other' });
+    const t = svgEl('title', {});
+    t.textContent = e.rec.puller + ' · ' + prGameLabel(e.game, e.pt) + (s.oob ? ' · out of bounds' : '');
+    c.appendChild(t);
+    routeLayer.appendChild(c);
+  });
+  theirs.forEach(e => {
+    const s = spot(e);
+    if (!s) return;
+    const cx = s.x * PITCH_W, cy = s.y * PITCH_H;
+    const g = svgEl('g', { class: 'pr-pull-mine', style: 'cursor:pointer;' });
+    if (s.oob) g.appendChild(svgEl('circle', { cx, cy, r: 9, fill: 'none', stroke: PR_THEIR_PULL, 'stroke-width': 1.8, 'stroke-dasharray': '4 3' }));
+    g.appendChild(svgEl('circle', { cx, cy, r: 6, fill: PR_THEIR_PULL, stroke: '#0E2426', 'stroke-width': 1.2 }));
+    g.appendChild(svgEl('circle', { cx, cy, r: 13, fill: 'transparent' }));
+    const t = svgEl('title', {});
+    const label = prGameLabel(e.game, e.pt) + ' · pull';
+    t.textContent = label + (s.oob ? ' · out of bounds, tapped in here' : '') + (e.rec.timestamp != null ? ' · ▶ ' + formatTimestamp(e.rec.timestamp) : ' · no timestamp');
+    g.appendChild(t);
+    g.addEventListener('click', () => prPlay(e.gi, e.rec.timestamp, label + ' · ' + name, note));
+    routeLayer.appendChild(g);
+  });
+  part.appendChild(el('div', { class: 'pull-map' }, [svg, el('div', {}, [
+    text('p', 'pitch-caption', 'Their pulls in green (a dashed ring: out of bounds, drawn where it was tapped in); every other ' + (known ? genderWord.replace(/en$/, 'an') + '’s ' : '') + 'pull in grey. Click a green spot to play that pull beside the map.'),
+    note,
+  ])]));
+  return part;
 }
 
 // ---------- Advanced Stats: the "EDGE" goal-equivalent / efficiency family ----------
@@ -11645,7 +12140,7 @@ function currentViewId() {
 // ---------- Bootstrap: build nav + all sections on load ----------
 function init() {
   initClipLinks();
-  if (APP || SYNC) appSeedStorage();
+  if (APP || SYNC || PLAYER_REPORT) appSeedStorage();
   if (SETUP_MODE) migrateLegacyStorage();
   if (SYNC) syncStart();
   buildNav();
@@ -11653,6 +12148,13 @@ function init() {
   // Per-game tagging page: just the Data Editor, locked to one game.
   if (TAGONLY_GAME != null) {
     main.appendChild(buildDataEditorSection(false, TAGONLY_GAME));
+    return;
+  }
+
+  // The admin's Player Report Generator: one view, one player.
+  if (PLAYER_REPORT) {
+    main.appendChild(buildPlayerReportSection());
+    initTableScrollAffordance(main);
     return;
   }
 
