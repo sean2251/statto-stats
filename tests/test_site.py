@@ -707,11 +707,11 @@ class BrowserTests(unittest.TestCase):
         home = self.sign_in(ctx, "editor", EDITOR_PW)
         self.assertFalse(home.is_visible("#signin-cards"))
         cards = home.eval_on_selector_all(".home-card h3", "e => e.map(x => x.textContent)")
-        self.assertEqual(cards, ["Season setup", "Tagging hub", "Team Report", "Site settings"])
+        self.assertEqual(cards, ["Season setup", "Tagging hub", "Team Report", "Player Report Generator", "Site settings"])
         self.assertIn("3 games", home.text_content(".home-card >> nth=0"))
         self.assertIn("events tagged", home.text_content(".home-card >> nth=1"))
         self.assertIn("Published", home.text_content(".home-card >> nth=2"))
-        admin_links = ["Home", "Season setup", "Tagging hub", "Team Report", "Site settings"]
+        admin_links = ["Home", "Season setup", "Tagging hub", "Team Report", "Player Report Generator", "Site settings"]
         self.assertEqual(bar_links(home), admin_links)
         # Coming back to / while signed in stays on the home page.
         home.goto(self.base + "/")
@@ -721,7 +721,7 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(home.text_content(".site-teams summary").replace("▾", "").strip(), "Sample Club 2025")
 
         # The same bar on every page, with the current one marked.
-        for path, current in (("/editor", "Season setup"), ("/tag", "Tagging hub"), ("/settings", "Site settings"), ("/view", "Team Report")):
+        for path, current in (("/editor", "Season setup"), ("/tag", "Tagging hub"), ("/settings", "Site settings"), ("/view", "Team Report"), ("/players", "Player Report Generator")):
             page = ctx.new_page()
             page.goto(self.base + "/t/" + self.team + path)
             page.wait_for_selector(".site-teams summary", state="visible", timeout=10000)
@@ -1432,6 +1432,60 @@ class BrowserTests(unittest.TestCase):
         pv.wait_for_selector(".clip-dock iframe")
         wait_until(lambda: referers, message="the preview's embed request")
         self.assertTrue(referers[0] and referers[0].startswith(self.base), referers)
+        ctx.close()
+        self.assertEqual(self.errors, [])
+
+    def test_9i_player_report_generator(self):
+        """The admin's Player Report Generator: one player's Player Analysis,
+        Defense, Offense and Puller sections, from the latest data, with
+        sortable tables and pulls that play in the docked player."""
+        api = Api(self.base, "other-club").login("editor", EDITOR_PW)
+        ctx = self.context()
+        ed = self.sign_in(ctx, "editor", EDITOR_PW, go="/editor", team="other-club")
+        self.setup_rows(ed)
+        # A pull in the first game (it has a video link), landing in bounds.
+        pick = ed.evaluate("""() => {
+            const g = REPORT.games[0];
+            const evs = StattoStats.gameEvents(g);
+            const pull = evs.find(e => e.kind === 'pull');
+            const pt = pull.pt;
+            return { game: g.uuid, pull: pull.uuid, puller: pt.lineup[0].player }; }""")
+        api.call("POST", "/api/tags", {"changes": [
+            {"kind": "points", "key": pick["pull"], "game": pick["game"],
+             "data": {"puller": pick["puller"], "landX": 0.4, "landY": 0.3, "timestamp": 42}}]})
+        ed.fill("table.setup-games tbody tr >> nth=0 >> input.setup-video-input", "https://youtu.be/abcDEF12345")
+        ed.press("table.setup-games tbody tr >> nth=0 >> input.setup-video-input", "Tab")
+        wait_until(lambda: (((api.call("GET", "/api/season")[1].get("data") or {}).get("setup") or {}).get("videoLinks") or {}).get(pick["game"]) == "https://youtu.be/abcDEF12345",
+                   message="the video link to save")
+        ctx.close()
+
+        ctx = self.context()
+        page = self.sign_in(ctx, "editor", EDITOR_PW, go="/players", team="other-club")
+        page.route("https://www.youtube.com/**", lambda route: route.fulfill(body=FAKE_EMBED, content_type="text/html"))
+        page.wait_for_selector("#player-report select.pr-player")
+        self.assertEqual(page.text_content(".site-bar .site-link.active"), "Player Report Generator")
+        page.select_option("#player-report select.pr-player", pick["puller"])
+        page.wait_for_selector("#pr-puller")
+        self.assertEqual(page.text_content("#player-report .pr-name"), pick["puller"])
+        report = page.text_content("#player-report")
+        for heading in ("Season Totals", "Defense", "Blocks", "Defensive possessions", "Offense",
+                        "Offensive possessions", "Thrower / receiver map", "Throws breakdown",
+                        "Turnovers that weren’t their fault", "Puller"):
+            self.assertIn(heading, report)
+        # Possessions tables sort both ways from their headings.
+        first = lambda: page.text_content("#pr-offense .film-table tbody tr:not(.film-foot) td:nth-child(2) >> nth=0")
+        page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")
+        hi = first()
+        page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")
+        lo = first()
+        self.assertGreaterEqual(int(hi), int(lo))
+        self.assertEqual(page.get_attribute("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')", "aria-sort"), "ascending")
+        # The map's arrows are clickable; their pull plays beside the map.
+        self.assertGreater(page.eval_on_selector_all("#pr-offense .pr-map line", "l => l.length"), 0)
+        self.assertGreater(page.eval_on_selector_all("#pr-puller .pr-pull-mine", "g => g.length"), 0)
+        page.click("#pr-puller .pr-pull-mine >> nth=0", force=True)
+        page.wait_for_selector(".clip-dock iframe")
+        self.assertIn("start=42", page.get_attribute(".clip-dock iframe", "src"))
         ctx.close()
         self.assertEqual(self.errors, [])
 

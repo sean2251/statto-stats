@@ -5,7 +5,7 @@ Once signed in as the admin, every page shares one top bar:
 - **the team name** at the top left: a dropdown of every team, with
   **+ Upload new team** at the bottom;
 - the team's pages: **Home**, **Season setup**, **Tagging hub**, **Team
-  Report**, **Site settings**;
+  Report**, **Player Report Generator**, **Site settings**;
 - the account menu on the right, with **Sign out**.
 
 The home page shows the team's season at a glance — games, the latest export,
@@ -67,6 +67,16 @@ Everything saves to the site as you go; the pill at the bottom right says
   to a minute on a big season) and then the link, or what went wrong — if it
   fails, your team keeps the last report you published. It's a snapshot:
   publish again after changes. **Preview Team Report** shows it first.
+
+## Player Report Generator
+
+**Player Report Generator** (`<team address>/players`) builds one player's
+report for captains and coaches to review. Only the admin can open it, and it
+is never part of the published Team Report, so it can be blunt and compare
+players directly. It is always built from the latest data (the newest Statto
+export, every tag, and every Ignore and Edit correction), with nothing to
+publish. Pick a player and the games; **Print** prints it. What's in it is in
+[the report guide](report-guide.md#player-report-generator--admin-only).
 
 ## Passwords
 

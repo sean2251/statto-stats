@@ -908,9 +908,9 @@ async function handleTeamApi(request, env, url, team, path) {
 }
 
 // A team's pages: the same files for every team, served under its address.
-const TEAM_PAGES = new Set(['/', '/editor', '/tag', '/view', '/settings']);
+const TEAM_PAGES = new Set(['/', '/editor', '/tag', '/view', '/players', '/settings']);
 // The addresses from before teams: they open the main team.
-const OLD_PAGES = new Set(['/', '/editor', '/tag', '/view', '/settings']);
+const OLD_PAGES = new Set(['/', '/editor', '/tag', '/view', '/players', '/settings']);
 
 function noTeamPage() {
   return new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">

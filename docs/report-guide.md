@@ -11,6 +11,9 @@ Each team's pages split into two:
   **Gender Analysis**, **Time Series**, **Advanced Stats**, and **Raw Data**.
   Read-only and mobile-friendly.
 
+The admin also has a **Player Report Generator**: one player's report for
+captains and coaches, never published (its section is after My clips).
+
 The sections below walk through each tab; the heading says which one it's in.
 
 **Clip links** (every ▶ timestamp) play the game video in a player docked at
@@ -524,6 +527,49 @@ Pick a player to get every tagged moment they're in — throws, catches, blocks
 and pulls — grouped by game, each opening that game's video at that moment.
 Filter by **role** (Throws / Catches / Blocks / Pulls) and by **games**. Only
 tagged events with a video timestamp are listed.
+
+## Player Report Generator  ·  *admin only*
+
+One player's season for captains and coaches to review, set against the team
+and against players of the same gender. Players never see it. Pick the player
+and the **games**; **Print** prints the report. Click any table heading to
+sort by it; click again to reverse the order.
+
+- **Player Analysis** — the same tables as the Team Report's Player Analysis
+  tab, for this player: season totals, efficiency, directions, connections and
+  what the film says about their throwing.
+- **Defense**
+  - **Blocks** — their blocks by tagged block type, and their blocks per
+    defensive possession beside the team's and their gender's (pooled: every
+    player's blocks over every player's defensive possessions), with their rank
+    among players with 10 or more defensive possessions.
+  - **Defensive possessions** — every opponent possession they were on the
+    field for, with the scheme we played and how it ended. Possessions that
+    ended with their block are highlighted. Each row opens the video at that
+    possession.
+- **Offense**
+  - **Offensive possessions** — every possession of ours they were on the
+    field for: their touches, their share of the team's touches, and the
+    forward yards they caught and threw (completed passes only), plus how the
+    possession ended. A touch is every throw, plus the goal catch. Each row
+    opens the video at the possession's first tagged throw.
+  - **Thrower / receiver map** — their throws (or the throws to them, with
+    **Receiver**), filtered like Player Analysis's impact map. Click an arrow to
+    play that throw in the docked player beside the map.
+  - **Throws breakdown** — for each tag (throw, release, distance, stall), how
+    much of their tagged throwing each kind is (bar) against the team's mix
+    (tick), and their completion rate for it against the team's (tick, with
+    the difference in points). Counts tagged throws only.
+  - **Turnovers that weren't their fault** — their throws scored as a receiver
+    error, and throws to them scored as a thrower error, with the tagged reason.
+- **Puller** (only if they have a tagged pull in these games)
+  - how many of the defensive points they played with their gender in the
+    majority (4 MMP for a man, 4 WMP for a woman) they pulled on;
+  - their average pull depth (from our goal line to where an in-bounds pull
+    landed) and in-bounds rate, beside every same-gender pull's;
+  - a map of their pulls in green (out-of-bounds ones where they were tapped
+    in) over everyone else's same-gender pulls in grey. Click a green spot to
+    play that pull.
 
 ## Gender Analysis  ·  *Team Report*
 
