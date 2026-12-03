@@ -10228,7 +10228,21 @@ function filmSortValue(c) {
   const n = parseFloat(str);
   return /^-?\d/.test(str) && !Number.isNaN(n) ? n : str.toLowerCase();
 }
-function filmTable(headers, rows) {
+// The text a cell shows (what the column filters match on).
+function filmCellText(c) {
+  if (filmCellIsKeyed(c)) c = c.v;
+  if (c == null) return '';
+  const t = (c instanceof Node ? c.textContent : String(c)).replace(/^▶\s*/, '').trim();
+  return t === '–' ? '' : t;
+}
+// opts.filters (on by default on the Player Report Generator): a row of
+// filters under the headings -- min/max for a number column, a checklist of
+// values for a column with few, a text search otherwise. Every filter set
+// applies at once; footer rows (totals) hide while any is set, since they
+// count every row.
+function filmTable(headers, rows, opts) {
+  opts = opts || {};
+  const withFilters = opts.filters != null ? !!opts.filters : !!PLAYER_REPORT;
   const tbody = el('tbody', {}, []);
   const arrows = [];
   const ths = headers.map((h, i) => {
@@ -10243,9 +10257,30 @@ function filmTable(headers, rows) {
     return th;
   });
   let sortCol = -1, sortDir = 1;
+  // Per column: null (off) | { kind: 'range', min, max } | { kind: 'set', values: Set } | { kind: 'text', q }
+  const filters = headers.map(() => null);
+  const body0 = rows.filter(r => r.cls !== 'film-foot');
+  const texts = body0.map(r => r.cells.map(filmCellText));
+  const isNum = t => /^[-−+]?\d/.test(t);
+  const num = t => parseFloat(t.replace('−', '-'));
+  function passes(ri) {
+    return filters.every((f, ci) => {
+      if (!f) return true;
+      const t = texts[ri][ci];
+      if (f.kind === 'range') {
+        if (!isNum(t)) return false;
+        const v = num(t);
+        return (f.min == null || v >= f.min) && (f.max == null || v <= f.max);
+      }
+      if (f.kind === 'set') return f.values.has(t);
+      return t.toLowerCase().includes(f.q);
+    });
+  }
+  const countEl = el('div', { class: 'film-filter-count' }, []);
   function render() {
-    const body = rows.filter(r => r.cls !== 'film-foot');
-    const foot = rows.filter(r => r.cls === 'film-foot');
+    const active = filters.some(Boolean);
+    const body = body0.filter((r, ri) => !active || passes(ri));
+    const foot = active ? [] : rows.filter(r => r.cls === 'film-foot');
     if (sortCol >= 0) {
       body.sort((a, b) => {
         const av = filmSortValue(a.cells[sortCol]), bv = filmSortValue(b.cells[sortCol]);
@@ -10264,10 +10299,92 @@ function filmTable(headers, rows) {
       if (filmCellIsKeyed(c)) c = c.v;
       return el('td', i === 0 ? { class: 'row-label' } : {}, [c instanceof Node ? c : document.createTextNode(c == null ? '–' : String(c))]);
     }))));
+    if (!body.length) tbody.appendChild(el('tr', { class: 'film-filter-none' }, [el('td', { colspan: String(headers.length) }, [document.createTextNode('No rows match these filters.')])]));
+    countEl.innerHTML = '';
+    if (active) {
+      const clear = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('Clear filters')]);
+      clear.addEventListener('click', () => { filters.fill(null); controls.forEach(c => c.reset()); render(); });
+      countEl.append(document.createTextNode('Showing ' + body.length + ' of ' + body0.length + ' rows · '), clear);
+    }
+  }
+  // One filter control per column, chosen from what the column holds.
+  const controls = [];
+  function filterControl(ci) {
+    const vals = texts.map(t => t[ci]);
+    const nonEmpty = vals.filter(Boolean);
+    if (!nonEmpty.length) return el('span', {}, []);
+    if (nonEmpty.every(isNum)) {
+      const mk = ph => el('input', { type: 'number', class: 'film-filter-num', placeholder: ph, step: 'any', 'aria-label': headers[ci] + ' ' + ph }, []);
+      const lo = mk('min'), hi = mk('max');
+      const apply = () => {
+        const a = lo.value === '' ? null : Number(lo.value), b = hi.value === '' ? null : Number(hi.value);
+        filters[ci] = (a == null && b == null) ? null : { kind: 'range', min: a, max: b };
+        render();
+      };
+      lo.addEventListener('input', apply); hi.addEventListener('input', apply);
+      controls.push({ reset: () => { lo.value = ''; hi.value = ''; } });
+      return el('div', { class: 'film-filter-range' }, [lo, hi]);
+    }
+    const distinct = [...new Set(vals)].sort((a, b) => a === '' ? 1 : b === '' ? -1 : a.localeCompare(b));
+    if (distinct.length <= 25) {
+      const btn = el('button', { type: 'button', class: 'film-filter-btn' }, [document.createTextNode('All')]);
+      const panel = el('div', { class: 'game-filter-panel film-filter-panel' }, []);
+      panel.style.display = 'none';
+      document.body.appendChild(panel);
+      const cbs = distinct.map(v => {
+        const cb = el('input', { type: 'checkbox' }, []);
+        cb.checked = true;
+        panel.appendChild(el('label', { class: 'game-filter-row' }, [cb, document.createTextNode(v === '' ? '(blank)' : v)]));
+        return cb;
+      });
+      const update = () => {
+        const on = distinct.filter((v, k) => cbs[k].checked);
+        filters[ci] = on.length === distinct.length ? null : { kind: 'set', values: new Set(on) };
+        btn.textContent = on.length === distinct.length ? 'All' : on.length === 1 ? (on[0] || '(blank)') : on.length + ' of ' + distinct.length;
+        btn.classList.toggle('on', !!filters[ci]);
+        render();
+      };
+      const allRow = el('div', { class: 'game-filter-clearrow' }, []);
+      const allBtn = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('All')]);
+      const noneBtn = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('None')]);
+      allBtn.addEventListener('click', () => { cbs.forEach(c => { c.checked = true; }); update(); });
+      noneBtn.addEventListener('click', () => { cbs.forEach(c => { c.checked = false; }); update(); });
+      allRow.append(allBtn, noneBtn);
+      panel.insertBefore(allRow, panel.firstChild);
+      cbs.forEach(cb => cb.addEventListener('change', update));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const opening = panel.style.display === 'none';
+        document.querySelectorAll('.film-filter-panel').forEach(p => { p.style.display = 'none'; });
+        if (!opening) return;
+        // The table scrolls sideways, which would clip a dropdown inside it,
+        // so the list sits on the page under its button.
+        const r = btn.getBoundingClientRect();
+        panel.style.display = 'block';
+        panel.style.position = 'absolute';
+        panel.style.top = (r.bottom + window.scrollY + 4) + 'px';
+        panel.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - panel.offsetWidth - 8)) + 'px';
+        panel.style.right = 'auto';
+      });
+      panel.addEventListener('click', e => e.stopPropagation());
+      document.addEventListener('click', () => { panel.style.display = 'none'; });
+      controls.push({ reset: () => { cbs.forEach(c => { c.checked = true; }); btn.textContent = 'All'; btn.classList.remove('on'); } });
+      return btn;
+    }
+    const q = el('input', { type: 'search', class: 'film-filter-text', placeholder: 'Filter', 'aria-label': 'Filter ' + headers[ci] }, []);
+    q.addEventListener('input', () => { const v = q.value.trim().toLowerCase(); filters[ci] = v ? { kind: 'text', q: v } : null; render(); });
+    controls.push({ reset: () => { q.value = ''; } });
+    return q;
+  }
+  const thead = el('thead', {}, [el('tr', {}, ths)]);
+  if (withFilters && body0.length > 1) {
+    thead.appendChild(el('tr', { class: 'film-filter-row' }, headers.map((h, i) =>
+      el('th', i === 0 ? { class: 'row-label' } : {}, [filterControl(i)]))));
   }
   render();
-  const table = el('table', { class: 'stats film-table sortable' }, [el('thead', {}, [el('tr', {}, ths)]), tbody]);
-  return el('div', { class: 'table-scroll' }, [table]);
+  const table = el('table', { class: 'stats film-table sortable' }, [thead, tbody]);
+  const scroll = el('div', { class: 'table-scroll' }, [table]);
+  return withFilters ? el('div', { class: 'film-table-wrap' }, [countEl, scroll]) : scroll;
 }
 function buildDefenseSection() {
   const section = el('section', { class: 'view', id: 'defense' }, []);

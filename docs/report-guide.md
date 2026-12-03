@@ -533,7 +533,12 @@ tagged events with a video timestamp are listed.
 One player's season for captains and coaches to review, set against the team
 and against players of the same gender. Players never see it. Pick the player
 and the **games**; **Print** prints the report. Click any table heading to
-sort by it; click again to reverse the order.
+sort by it; click again to reverse the order. Under the headings, every column
+can be filtered: a **min / max** for a number column, a checklist of values
+(**All** / **None**) for a column with a few values, and a text search for the
+rest. Filters on several columns apply together; the table says how many rows
+match, and **Clear filters** shows them all again. A totals row hides while a
+filter is on.
 
 - **Player Analysis** — the same tables as the Team Report's Player Analysis
   tab, for this player: season totals, efficiency, directions, connections and

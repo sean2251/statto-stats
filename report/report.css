@@ -2116,3 +2116,16 @@ body.clip-dock-open main { max-width: none; margin-left: 0; margin-right: calc(v
 }
 .film-table tr.pr-err td { background: rgba(232,96,76,0.14); }
 .film-table tr.pr-err td:nth-child(2) { color: var(--bad); font-weight: 700; }
+/* Column filters (Player Report Generator tables) */
+.film-table thead tr.film-filter-row th { padding-top: 0; padding-bottom: 8px; cursor: default; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.film-filter-range { display: flex; gap: 4px; }
+.film-filter-num { width: 58px; }
+.film-filter-text { width: 100%; min-width: 90px; }
+.film-filter-num, .film-filter-text { font: inherit; font-size: 12px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(var(--chalk-rgb),0.22); background: transparent; color: var(--chalk); box-sizing: border-box; }
+.film-filter-btn { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(var(--chalk-rgb),0.22); background: transparent; color: var(--chalk-dim); cursor: pointer; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.film-filter-btn.on { color: var(--chalk); border-color: var(--chalk); font-weight: 700; }
+.film-filter-panel { z-index: 60; max-height: 320px; overflow-y: auto; }
+.film-filter-count { font-size: 12px; color: var(--chalk-dim); min-height: 0; margin: 4px 0; }
+.film-filter-count:empty { display: none; }
+.film-table tr.film-filter-none td { color: var(--chalk-dim); font-style: italic; text-align: left; }
+@media print { .film-filter-row { display: none; } }

@@ -1502,6 +1502,23 @@ class BrowserTests(unittest.TestCase):
         self.assertRegex(turnovers, "WMP|MMP")
         page.click("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')")
         self.assertEqual(page.get_attribute("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')", "aria-sort"), "ascending")
+        # Every column filters, and filters on several columns combine.
+        poss = "#pr-offense .film-table >> nth=0"
+        total = page.eval_on_selector_all(poss + " >> tbody tr:not(.film-foot)", "r => r.length")
+        page.fill(poss + " >> tr.film-filter-row th:nth-child(3) input[placeholder=min]", "1")
+        touches = page.eval_on_selector_all(poss + " >> tbody tr", "r => r.map(x => Number(x.cells[2].textContent))")
+        self.assertTrue(touches and all(t >= 1 for t in touches), touches)
+        self.assertLess(len(touches), total)
+        self.assertEqual(page.eval_on_selector_all(poss + " >> tbody tr.film-foot", "r => r.length"), 0)
+        page.click(poss + " >> tr.film-filter-row th:nth-child(2) .film-filter-btn")
+        page.click(".film-filter-panel:visible button:has-text('None')")
+        page.click(".film-filter-panel:visible label:has-text('Throwing error')")
+        page.click("body", position={"x": 5, "y": 5})
+        rows = page.eval_on_selector_all(poss + " >> tbody tr", "r => r.map(x => x.className)")
+        self.assertTrue(rows and all(c == "pr-err" for c in rows), rows)
+        self.assertIn("Showing %d of %d rows" % (len(rows), total), page.text_content("#pr-offense .film-filter-count >> nth=0"))
+        page.click("#pr-offense .film-filter-count >> nth=0 >> text=Clear filters")
+        self.assertEqual(page.eval_on_selector_all(poss + " >> tbody tr:not(.film-foot)", "r => r.length"), total)
         ctx.close()
         self.assertEqual(self.errors, [])
 
