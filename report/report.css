@@ -2114,3 +2114,5 @@ body.clip-dock-open main { max-width: none; margin-left: 0; margin-right: calc(v
 @media print {
   #topnav, .site-bar, .controls-row, .clip-dock { display: none !important; }
 }
+.film-table tr.pr-err td { background: rgba(232,96,76,0.14); }
+.film-table tr.pr-err td:nth-child(2) { color: var(--bad); font-weight: 700; }
