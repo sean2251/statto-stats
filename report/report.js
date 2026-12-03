@@ -10530,10 +10530,14 @@ function prOffPossessions(name, gameIndices) {
           const rec = p.uuid ? annotationRecordFor(ann, { kind: 'pass', uuid: p.uuid }) : null;
           if (rec && rec.timestamp != null && (ts == null || rec.timestamp < ts)) ts = rec.timestamp;
         });
+        // Their own error on the possession's turnover, if any.
+        const err = [];
+        if (last && last.turnover && last.thrower === name && last.throwerError) err.push('Throwing');
+        if (last && last.turnover && last.receiver === name && last.receiverError) err.push('Receiving');
         let result = '';
         if (last && last.assist) result = last.receiver === name ? 'They scored' : last.thrower === name ? 'Their assist' : 'Scored';
         else if (last && last.turnover) result = (last.thrower === name && last.throwerError) ? 'Their throwaway' : (last.receiver === name && last.receiverError) ? 'Their drop' : 'Turnover';
-        out.push({ gi, game, pt, k: k + 1, multi: nums.length > 1, ts, touches, teamTouches, recYd, thrYd, result });
+        out.push({ gi, game, pt, k: k + 1, multi: nums.length > 1, ts, touches, teamTouches, recYd, thrYd, result, err: err.join(' + ') });
       });
     });
   });
@@ -10693,11 +10697,13 @@ function prOffense(name, games, events) {
 
   h3('Offensive possessions');
   const poss = prOffPossessions(name, games);
-  part.appendChild(text('p', 'pitch-caption', 'Every possession of ours with ' + name + ' on the field. A touch is each time a player has the disc (every throw, plus the goal catch); yards are forward yards on completed passes. Click a heading to sort.'));
+  part.appendChild(text('p', 'pitch-caption', 'Every possession of ours with ' + name + ' on the field; the highlighted ones ended in their throwing or receiving error. A touch is each time a player has the disc (every throw, plus the goal catch); yards are forward yards on completed passes. Click a heading to sort.'));
   const yd = v => Math.round(v);
   const rows = poss.map(r => ({
+    cls: r.err ? 'pr-err' : '',
     cells: [
       { v: filmClipEl(r.gi, r.ts, prGameLabel(r.game, r.pt) + (r.multi ? ' · O' + r.k : '')), sort: r.gi * 1e6 + r.pt.number * 100 + r.k },
+      { v: r.err ? r.err + ' error' : '', sort: r.err ? r.err : null },
       r.touches,
       { v: r.teamTouches ? Math.round(100 * r.touches / r.teamTouches) + '%' : '–', sort: r.teamTouches ? r.touches / r.teamTouches : null },
       yd(r.recYd),
@@ -10708,8 +10714,9 @@ function prOffense(name, games, events) {
   if (rows.length) {
     const sum = f => poss.reduce((a, r) => a + f(r), 0);
     const tt = sum(r => r.touches), all = sum(r => r.teamTouches);
-    rows.push({ cls: 'film-foot', cells: ['All ' + poss.length + ' possessions', tt, all ? Math.round(100 * tt / all) + '%' : '–', yd(sum(r => r.recYd)), yd(sum(r => r.thrYd)), ''] });
-    part.appendChild(filmTable(['Game · Point', 'Touches', 'Share of touches', 'Yards received', 'Yards thrown', 'Result'], rows));
+    const errs = poss.filter(r => r.err).length;
+    rows.push({ cls: 'film-foot', cells: ['All ' + poss.length + ' possessions', errs ? errs + ' with their error' : '', tt, all ? Math.round(100 * tt / all) + '%' : '–', yd(sum(r => r.recYd)), yd(sum(r => r.thrYd)), ''] });
+    part.appendChild(filmTable(['Game · Point', 'Their error', 'Touches', 'Share of touches', 'Yards received', 'Yards thrown', 'Result'], rows));
   }
 
   h3('Thrower / receiver map');
@@ -10717,6 +10724,9 @@ function prOffense(name, games, events) {
 
   h3('Throws breakdown');
   part.appendChild(prThrowsBreakdown(name, events));
+
+  h3('Their turnovers');
+  part.appendChild(prTheirTurnovers(name, events));
 
   h3('Turnovers that weren’t their fault');
   part.appendChild(prNotTheirFault(name, events));
@@ -10792,6 +10802,49 @@ function prThrowsBreakdown(name, events) {
     wrap.appendChild(el('div', { class: 'pr-tb-block' }, [
       el('div', { class: 'pr-tb-title' }, [document.createTextNode(f.label + ' — ' + me.tagged + ' tagged')]), grid]));
   });
+  return wrap;
+}
+
+// WMP / MMP for a player, from the Statto export (blank when not set).
+function prGenderWord(n) { const g = (REPORT.playerGenders || {})[n]; return g === 1 ? 'WMP' : g === 0 ? 'MMP' : ''; }
+// Every turnover that was theirs: throws they turned over (unless it was
+// scored as the receiver's error alone) and their drops, with all its tags.
+function prTheirTurnovers(name, events) {
+  const wrap = el('div', {}, []);
+  const list = events.filter(e => {
+    if (e.ev.kind !== 'pass' || !e.ev.item.turnover) return false;
+    const p = e.ev.item;
+    return (p.thrower === name && !(p.receiverError && !p.throwerError)) || (p.receiver === name && p.receiverError);
+  });
+  wrap.appendChild(text('p', 'pitch-caption', list.length
+    ? list.length + ' turnover' + (list.length === 1 ? '' : 's') + ': throws of theirs that were turned over (other than ones scored as the receiver’s error alone) and their drops, with every tag from the video. “Other player” is the receiver of their throw, or the thrower of a pass they dropped. Click a heading to sort.'
+    : 'No turnovers of theirs in these games.'));
+  if (!list.length) return wrap;
+  const tag = (rec, k) => { const v = rec && rec[k]; return Array.isArray(v) ? (v.length ? v.join(', ') : '') : v === true ? 'Yes' : (v || ''); };
+  const rows = list.map(e => {
+    const p = e.ev.item, rec = e.rec;
+    const threw = p.thrower === name;
+    const kind = threw
+      ? (p.throwerError && p.receiverError ? 'Throwaway + drop' : p.throwerError ? 'Throwing error' : 'Thrown turnover (no error marked)')
+      : 'Receiving error (drop)';
+    const other = threw ? (p.receiver || '') : (p.thrower || '');
+    return { cells: [
+      { v: filmClipEl(e.gi, rec && rec.timestamp, prGameLabel(e.game, e.pt)), sort: e.gi * 1e6 + e.pt.number * 100 + (p.possession || 0) },
+      kind,
+      other || '–',
+      prGenderWord(other) || '–',
+      tag(rec, 'hand') || '–',
+      tag(rec, 'release') || '–',
+      tag(rec, 'distance') || '–',
+      tag(rec, 'stall') || '–',
+      tag(rec, 'catch') || '–',
+      tag(rec, 'turnoverReason') || '–',
+      tag(rec, 'outOfTimeout') || '–',
+      Math.round(prYards(p)),
+      (rec && rec.notes) || '–',
+    ] };
+  });
+  wrap.appendChild(filmTable(['Game · Point', 'Kind', 'Other player', 'Other is', 'Throw', 'Release', 'Distance', 'Stall', 'Catch', 'Turnover reason', 'Out of timeout', 'Yards attempted', 'Notes'], rows));
   return wrap;
 }
 

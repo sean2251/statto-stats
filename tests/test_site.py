@@ -1470,10 +1470,10 @@ class BrowserTests(unittest.TestCase):
         report = page.text_content("#player-report")
         for heading in ("Season Totals", "Defense", "Blocks", "Defensive possessions", "Offense",
                         "Offensive possessions", "Thrower / receiver map", "Throws breakdown",
-                        "Turnovers that weren’t their fault", "Puller"):
+                        "Their turnovers", "Turnovers that weren’t their fault", "Puller"):
             self.assertIn(heading, report)
         # Possessions tables sort both ways from their headings.
-        first = lambda: page.text_content("#pr-offense .film-table tbody tr:not(.film-foot) td:nth-child(2) >> nth=0")
+        first = lambda: page.text_content("#pr-offense .film-table tbody tr:not(.film-foot) td:nth-child(3) >> nth=0")
         page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")
         hi = first()
         page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")
@@ -1486,6 +1486,22 @@ class BrowserTests(unittest.TestCase):
         page.click("#pr-puller .pr-pull-mine >> nth=0", force=True)
         page.wait_for_selector(".clip-dock iframe")
         self.assertIn("start=42", page.get_attribute(".clip-dock iframe", "src"))
+        # A player with a throwaway: it's marked on their possession and listed
+        # in their turnovers, with the receiver's WMP/MMP.
+        who = page.evaluate("""() => { for (const g of REPORT.games) for (const pt of g.points) for (const p of pt.passes || [])
+            if (p.turnover && p.throwerError && !p.receiverError && p.receiver && REPORT.playerGenders[p.receiver] != null) return [p.thrower, p.receiver];
+            return null; }""")
+        self.assertIsNotNone(who)
+        page.select_option("#player-report select.pr-player", who[0])
+        page.wait_for_selector("#pr-offense tr.pr-err")
+        self.assertIn("Throwing error", page.text_content("#pr-offense tr.pr-err"))
+        heads = page.eval_on_selector_all("#pr-offense .film-table >> nth=1 >> th", "t => t.map(x => x.textContent)")
+        self.assertEqual(heads[:4], ["Game · Point", "Kind", "Other player", "Other is"])
+        turnovers = page.text_content("#pr-offense .film-table >> nth=1")
+        self.assertIn(who[1], turnovers)
+        self.assertRegex(turnovers, "WMP|MMP")
+        page.click("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')")
+        self.assertEqual(page.get_attribute("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')", "aria-sort"), "ascending")
         ctx.close()
         self.assertEqual(self.errors, [])
 

@@ -551,8 +551,10 @@ sort by it; click again to reverse the order.
   - **Offensive possessions** — every possession of ours they were on the
     field for: their touches, their share of the team's touches, and the
     forward yards they caught and threw (completed passes only), plus how the
-    possession ended. A touch is every throw, plus the goal catch. Each row
-    opens the video at the possession's first tagged throw.
+    possession ended. A touch is every throw, plus the goal catch. Possessions
+    that ended in their throwing or receiving error are highlighted, with the
+    error in the **Their error** column. Each row opens the video at the
+    possession's first tagged throw.
   - **Thrower / receiver map** — their throws (or the throws to them, with
     **Receiver**), filtered like Player Analysis's impact map. Click an arrow to
     play that throw in the docked player beside the map.
@@ -560,6 +562,12 @@ sort by it; click again to reverse the order.
     much of their tagged throwing each kind is (bar) against the team's mix
     (tick), and their completion rate for it against the team's (tick, with
     the difference in points). Counts tagged throws only.
+  - **Their turnovers** — every throw of theirs that was turned over (except
+    ones scored as the receiver's error alone) and every drop, with its kind,
+    the other player (the receiver of their throw, or the thrower of a pass
+    they dropped) and whether that player is WMP or MMP, every tag from the
+    video (throw, release, distance, stall, catch, turnover reason, out of
+    timeout, notes) and the yards the throw was going for.
   - **Turnovers that weren't their fault** — their throws scored as a receiver
     error, and throws to them scored as a thrower error, with the tagged reason.
 - **Puller** (only if they have a tagged pull in these games)
