@@ -10839,8 +10839,19 @@ function prOffense(name, games, events) {
   h3('Thrower / receiver map');
   part.appendChild(prClickMap(name, games));
 
-  h3('Throws breakdown');
-  part.appendChild(prThrowsBreakdown(name, events));
+  // Throws breakdown, or (switched) the same from their side as a receiver.
+  const tbTitle = el('span', {}, [document.createTextNode('Throws breakdown')]);
+  const tbHolder = el('div', {}, []);
+  const tbRow = el('div', { class: 'section-title-row pr-tb-head' }, [tbTitle]);
+  const drawTb = role => {
+    tbTitle.textContent = role === 'receiver' ? 'Receiver breakdown' : 'Throws breakdown';
+    tbHolder.innerHTML = '';
+    tbHolder.appendChild(prThrowsBreakdown(name, events, role));
+  };
+  tbRow.appendChild(buildToggle('Thrower', 'Receiver', which => drawTb(which === 'a' ? 'thrower' : 'receiver')));
+  part.appendChild(tbRow);
+  part.appendChild(tbHolder);
+  drawTb('thrower');
 
   h3('Their turnovers');
   part.appendChild(prTheirTurnovers(name, events));
@@ -10880,16 +10891,24 @@ function prClickMap(name, games) {
   return wrap;
 }
 
-function prThrowsBreakdown(name, events) {
+// role 'thrower': the throws they made. 'receiver': the throws made to them
+// -- what kinds of throws they get (against the team's mix of all throws),
+// and how often those are completed to them against the team's rate.
+function prThrowsBreakdown(name, events, role) {
+  const recv = role === 'receiver';
   const wrap = el('div', { class: 'pr-tb' }, []);
   const passes = events.filter(e => e.ev.kind === 'pass');
-  const mine = passes.filter(e => e.ev.item.thrower === name);
+  const mine = passes.filter(e => (recv ? e.ev.item.receiver : e.ev.item.thrower) === name);
   const mineTagged = mine.filter(e => e.rec);
   const teamTagged = passes.filter(e => e.rec);
-  wrap.appendChild(text('p', 'pitch-caption', mineTagged.length + ' of ' + mine.length + ' of ' + name + '’s throws are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
-    'For each kind of throw: how much of their throwing it is (bar) against the team’s mix (tick), and how often it’s completed against the team’s completion rate for that throw.'));
+  wrap.appendChild(text('p', 'pitch-caption', recv
+    ? mineTagged.length + ' of the ' + mine.length + ' throws to ' + name + ' are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
+      'For each kind of throw: how much of what they receive it is (bar) against the team’s mix of all throws (tick), and how often it’s completed to them against the team’s completion rate for that throw.'
+    : mineTagged.length + ' of ' + mine.length + ' of ' + name + '’s throws are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
+      'For each kind of throw: how much of their throwing it is (bar) against the team’s mix (tick), and how often it’s completed against the team’s completion rate for that throw.'));
   if (!mineTagged.length) return wrap;
-  PR_TB_FIELDS.forEach(f => {
+  const fields = recv ? PR_TB_FIELDS.concat([{ key: 'catch', label: 'Catch' }]) : PR_TB_FIELDS;
+  fields.forEach(f => {
     const me = prThrowSpread(mineTagged, f.key);
     if (!me.tagged) return;
     const tm = prThrowSpread(teamTagged, f.key);
@@ -10897,8 +10916,8 @@ function prThrowsBreakdown(name, events) {
     const keys = vocab.filter(v => me.vals.has(v) || tm.vals.has(v)).concat([...me.vals.keys()].filter(v => !vocab.includes(v)));
     const grid = el('div', { class: 'pr-tb-grid' }, [
       el('div', { class: 'pr-tb-h' }, [document.createTextNode(f.label)]),
-      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Share of their throws (tick: team)')]),
-      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Completion (tick: team)')]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode(recv ? 'Share of throws to them (tick: team)' : 'Share of their throws (tick: team)')]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode(recv ? 'Completed to them (tick: team)' : 'Completion (tick: team)')]),
     ]);
     keys.forEach(k => {
       const m = me.vals.get(k) || { n: 0, comp: 0 };
@@ -10914,7 +10933,7 @@ function prThrowsBreakdown(name, events) {
         prBar(comp, tComp, comp != null && tComp != null && comp < tComp ? 'comp below' : 'comp'),
         el('span', { class: 'pr-tb-num' }, [document.createTextNode(Math.round(comp) + '% (' + m.comp + '/' + m.n + ')' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : '') + ' ')]),
         prDiff(comp, tComp, ' pts'),
-      ] : [el('span', { class: 'pr-tb-num film-dim' }, [document.createTextNode('none thrown' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : ''))])]));
+      ] : [el('span', { class: 'pr-tb-num film-dim' }, [document.createTextNode((recv ? 'none to them' : 'none thrown') + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : ''))])]));
     });
     wrap.appendChild(el('div', { class: 'pr-tb-block' }, [
       el('div', { class: 'pr-tb-title' }, [document.createTextNode(f.label + ' — ' + me.tagged + ' tagged')]), grid]));

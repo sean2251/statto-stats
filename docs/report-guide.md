@@ -566,7 +566,11 @@ filter is on.
   - **Throws breakdown** — for each tag (throw, release, distance, stall), how
     much of their tagged throwing each kind is (bar) against the team's mix
     (tick), and their completion rate for it against the team's (tick, with
-    the difference in points). Counts tagged throws only.
+    the difference in points). Counts tagged throws only. Switch to
+    **Receiver** for the **Receiver breakdown**: the same for the throws made
+    to them — what kinds of throws they get against the team's mix of all
+    throws, and how often each kind is completed to them against the team's
+    rate — plus the tagged catch (uncontested, contested, layout).
   - **Their turnovers** — every throw of theirs that was turned over (except
     ones scored as the receiver's error alone) and every drop, with its kind,
     the other player (the receiver of their throw, or the thrower of a pass

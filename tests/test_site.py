@@ -1502,6 +1502,12 @@ class BrowserTests(unittest.TestCase):
         self.assertRegex(turnovers, "WMP|MMP")
         page.click("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')")
         self.assertEqual(page.get_attribute("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')", "aria-sort"), "ascending")
+        # The throws breakdown switches to the receiver's side.
+        page.click("#pr-offense .pr-tb-head button:has-text('Receiver')")
+        page.wait_for_selector("#pr-offense .pr-tb-head:has-text('Receiver breakdown')")
+        self.assertIn("throws to " + who[0], page.text_content("#pr-offense .pr-tb"))
+        page.click("#pr-offense .pr-tb-head button:has-text('Thrower')")
+        page.wait_for_selector("#pr-offense .pr-tb-head:has-text('Throws breakdown')")
         # Every column filters, and filters on several columns combine.
         poss = "#pr-offense .film-table >> nth=0"
         total = page.eval_on_selector_all(poss + " >> tbody tr:not(.film-foot)", "r => r.length")
