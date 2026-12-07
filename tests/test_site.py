@@ -1472,6 +1472,25 @@ class BrowserTests(unittest.TestCase):
                         "Offensive possessions", "Thrower / receiver map", "Throws breakdown",
                         "Their turnovers", "Turnovers that weren’t their fault", "Puller"):
             self.assertIn(heading, report)
+        # The peer group: a guess with its reasons, the others in it, and the
+        # peer columns on Season Totals.
+        label = page.text_content("#player-report .pr-bucket-label")
+        self.assertRegex(label, r"^[OD]-line (handler|cutter)")
+        self.assertIn("-line", page.text_content("#player-report .pr-bucket-why"))
+        heads = page.eval_on_selector_all("#player-report .pr-peer-table thead th", "t => t.map(x => x.textContent)")
+        self.assertEqual(heads[2:], ["Peer average", "Team percentile", "Peer percentile"])
+        self.assertRegex(page.text_content("#player-report .pr-peer-table tbody tr >> nth=0"), r"\d+(st|nd|rd|th)")
+        # Overriding the line saves with the season and moves them.
+        other = "D" if label.startswith("O") else "O"
+        page.select_option("#player-report .pr-bucket select[data-field=line]", other)
+        page.wait_for_selector("#player-report .pr-bucket-label:has-text('%s-line')" % other)
+        page.wait_for_selector("#player-report .pr-bucket-status:has-text('Saved')")
+        roles = (api.call("GET", "/api/season")[1].get("data") or {}).get("playerRoles") or {}
+        self.assertEqual(roles["players"][pick["puller"]], {"line": other})
+        page.select_option("#player-report .pr-bucket select[data-field=line]", "")
+        page.wait_for_selector("#player-report .pr-bucket-label:has-text('%s')" % label.split(" ")[0])
+        page.wait_for_selector("#player-report .pr-bucket-status:has-text('Saved')")
+
         # Possessions tables sort both ways from their headings.
         first = lambda: page.text_content("#pr-offense .film-table tbody tr:not(.film-foot) td:nth-child(3) >> nth=0")
         page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")
@@ -1502,6 +1521,29 @@ class BrowserTests(unittest.TestCase):
         self.assertRegex(turnovers, "WMP|MMP")
         page.click("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')")
         self.assertEqual(page.get_attribute("#pr-offense .film-table >> nth=1 >> th:has-text('Kind')", "aria-sort"), "ascending")
+        # The throws breakdown switches to the receiver's side.
+        page.click("#pr-offense .pr-tb-head button:has-text('Receiver')")
+        page.wait_for_selector("#pr-offense .pr-tb-head:has-text('Receiver breakdown')")
+        self.assertIn("throws to " + who[0], page.text_content("#pr-offense .pr-tb"))
+        page.click("#pr-offense .pr-tb-head button:has-text('Thrower')")
+        page.wait_for_selector("#pr-offense .pr-tb-head:has-text('Throws breakdown')")
+        # Every column filters, and filters on several columns combine.
+        poss = "#pr-offense .film-table >> nth=0"
+        total = page.eval_on_selector_all(poss + " >> tbody tr:not(.film-foot)", "r => r.length")
+        page.fill(poss + " >> tr.film-filter-row th:nth-child(3) input[placeholder=min]", "1")
+        touches = page.eval_on_selector_all(poss + " >> tbody tr", "r => r.map(x => Number(x.cells[2].textContent))")
+        self.assertTrue(touches and all(t >= 1 for t in touches), touches)
+        self.assertLess(len(touches), total)
+        self.assertEqual(page.eval_on_selector_all(poss + " >> tbody tr.film-foot", "r => r.length"), 0)
+        page.click(poss + " >> tr.film-filter-row th:nth-child(2) .film-filter-btn")
+        page.click(".film-filter-panel:visible button:has-text('None')")
+        page.click(".film-filter-panel:visible label:has-text('Throwing error')")
+        page.click("body", position={"x": 5, "y": 5})
+        rows = page.eval_on_selector_all(poss + " >> tbody tr", "r => r.map(x => x.className)")
+        self.assertTrue(rows and all(c == "pr-err" for c in rows), rows)
+        self.assertIn("Showing %d of %d rows" % (len(rows), total), page.text_content("#pr-offense .film-filter-count >> nth=0"))
+        page.click("#pr-offense .film-filter-count >> nth=0 >> text=Clear filters")
+        self.assertEqual(page.eval_on_selector_all(poss + " >> tbody tr:not(.film-foot)", "r => r.length"), total)
         ctx.close()
         self.assertEqual(self.errors, [])
 

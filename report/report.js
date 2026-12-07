@@ -3906,7 +3906,7 @@ function renderPlayerAnalysisContent(contentArea, selectedPlayers, selectedGames
   const players = selectedPlayers.map(name => statsPool.find(r => r.player === name) || zeroPlayerRow(name));
 
   contentArea.appendChild(el('h2', { class: 'section-title' }, [document.createTextNode('Season Totals')]));
-  contentArea.appendChild(buildComparisonTable(PLAYER_BASIC_ROWS, players, 'player'));
+  contentArea.appendChild(opts.seasonTotals ? opts.seasonTotals(statsPool) : buildComparisonTable(PLAYER_BASIC_ROWS, players, 'player'));
 
   const rateHeaderRow = el('div', { class: 'section-title-row' }, [el('span', {}, [document.createTextNode('Efficiency & Averages')])]);
   const rateTableHolder = el('div', {}, []);
@@ -6143,6 +6143,7 @@ function customDataSections() {
     { name: 'setup', key: setupStorageKey(), label: 'tournaments, video links & photos' },
     { name: 'lines', key: linesStorageKey(), label: 'curated lines' },
     { name: 'annotations', key: annotationsStorageKey(), label: 'video tags' },
+    { name: 'playerRoles', key: playerRolesStorageKey(), label: 'player peer groups' },
   ];
 }
 function buildCustomDataBundle() {
@@ -10228,7 +10229,21 @@ function filmSortValue(c) {
   const n = parseFloat(str);
   return /^-?\d/.test(str) && !Number.isNaN(n) ? n : str.toLowerCase();
 }
-function filmTable(headers, rows) {
+// The text a cell shows (what the column filters match on).
+function filmCellText(c) {
+  if (filmCellIsKeyed(c)) c = c.v;
+  if (c == null) return '';
+  const t = (c instanceof Node ? c.textContent : String(c)).replace(/^▶\s*/, '').trim();
+  return t === '–' ? '' : t;
+}
+// opts.filters (on by default on the Player Report Generator): a row of
+// filters under the headings -- min/max for a number column, a checklist of
+// values for a column with few, a text search otherwise. Every filter set
+// applies at once; footer rows (totals) hide while any is set, since they
+// count every row.
+function filmTable(headers, rows, opts) {
+  opts = opts || {};
+  const withFilters = opts.filters != null ? !!opts.filters : !!PLAYER_REPORT;
   const tbody = el('tbody', {}, []);
   const arrows = [];
   const ths = headers.map((h, i) => {
@@ -10243,9 +10258,30 @@ function filmTable(headers, rows) {
     return th;
   });
   let sortCol = -1, sortDir = 1;
+  // Per column: null (off) | { kind: 'range', min, max } | { kind: 'set', values: Set } | { kind: 'text', q }
+  const filters = headers.map(() => null);
+  const body0 = rows.filter(r => r.cls !== 'film-foot');
+  const texts = body0.map(r => r.cells.map(filmCellText));
+  const isNum = t => /^[-−+]?\d/.test(t);
+  const num = t => parseFloat(t.replace('−', '-'));
+  function passes(ri) {
+    return filters.every((f, ci) => {
+      if (!f) return true;
+      const t = texts[ri][ci];
+      if (f.kind === 'range') {
+        if (!isNum(t)) return false;
+        const v = num(t);
+        return (f.min == null || v >= f.min) && (f.max == null || v <= f.max);
+      }
+      if (f.kind === 'set') return f.values.has(t);
+      return t.toLowerCase().includes(f.q);
+    });
+  }
+  const countEl = el('div', { class: 'film-filter-count' }, []);
   function render() {
-    const body = rows.filter(r => r.cls !== 'film-foot');
-    const foot = rows.filter(r => r.cls === 'film-foot');
+    const active = filters.some(Boolean);
+    const body = body0.filter((r, ri) => !active || passes(ri));
+    const foot = active ? [] : rows.filter(r => r.cls === 'film-foot');
     if (sortCol >= 0) {
       body.sort((a, b) => {
         const av = filmSortValue(a.cells[sortCol]), bv = filmSortValue(b.cells[sortCol]);
@@ -10264,10 +10300,92 @@ function filmTable(headers, rows) {
       if (filmCellIsKeyed(c)) c = c.v;
       return el('td', i === 0 ? { class: 'row-label' } : {}, [c instanceof Node ? c : document.createTextNode(c == null ? '–' : String(c))]);
     }))));
+    if (!body.length) tbody.appendChild(el('tr', { class: 'film-filter-none' }, [el('td', { colspan: String(headers.length) }, [document.createTextNode('No rows match these filters.')])]));
+    countEl.innerHTML = '';
+    if (active) {
+      const clear = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('Clear filters')]);
+      clear.addEventListener('click', () => { filters.fill(null); controls.forEach(c => c.reset()); render(); });
+      countEl.append(document.createTextNode('Showing ' + body.length + ' of ' + body0.length + ' rows · '), clear);
+    }
+  }
+  // One filter control per column, chosen from what the column holds.
+  const controls = [];
+  function filterControl(ci) {
+    const vals = texts.map(t => t[ci]);
+    const nonEmpty = vals.filter(Boolean);
+    if (!nonEmpty.length) return el('span', {}, []);
+    if (nonEmpty.every(isNum)) {
+      const mk = ph => el('input', { type: 'number', class: 'film-filter-num', placeholder: ph, step: 'any', 'aria-label': headers[ci] + ' ' + ph }, []);
+      const lo = mk('min'), hi = mk('max');
+      const apply = () => {
+        const a = lo.value === '' ? null : Number(lo.value), b = hi.value === '' ? null : Number(hi.value);
+        filters[ci] = (a == null && b == null) ? null : { kind: 'range', min: a, max: b };
+        render();
+      };
+      lo.addEventListener('input', apply); hi.addEventListener('input', apply);
+      controls.push({ reset: () => { lo.value = ''; hi.value = ''; } });
+      return el('div', { class: 'film-filter-range' }, [lo, hi]);
+    }
+    const distinct = [...new Set(vals)].sort((a, b) => a === '' ? 1 : b === '' ? -1 : a.localeCompare(b));
+    if (distinct.length <= 25) {
+      const btn = el('button', { type: 'button', class: 'film-filter-btn' }, [document.createTextNode('All')]);
+      const panel = el('div', { class: 'game-filter-panel film-filter-panel' }, []);
+      panel.style.display = 'none';
+      document.body.appendChild(panel);
+      const cbs = distinct.map(v => {
+        const cb = el('input', { type: 'checkbox' }, []);
+        cb.checked = true;
+        panel.appendChild(el('label', { class: 'game-filter-row' }, [cb, document.createTextNode(v === '' ? '(blank)' : v)]));
+        return cb;
+      });
+      const update = () => {
+        const on = distinct.filter((v, k) => cbs[k].checked);
+        filters[ci] = on.length === distinct.length ? null : { kind: 'set', values: new Set(on) };
+        btn.textContent = on.length === distinct.length ? 'All' : on.length === 1 ? (on[0] || '(blank)') : on.length + ' of ' + distinct.length;
+        btn.classList.toggle('on', !!filters[ci]);
+        render();
+      };
+      const allRow = el('div', { class: 'game-filter-clearrow' }, []);
+      const allBtn = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('All')]);
+      const noneBtn = el('button', { class: 'game-filter-clear', type: 'button' }, [document.createTextNode('None')]);
+      allBtn.addEventListener('click', () => { cbs.forEach(c => { c.checked = true; }); update(); });
+      noneBtn.addEventListener('click', () => { cbs.forEach(c => { c.checked = false; }); update(); });
+      allRow.append(allBtn, noneBtn);
+      panel.insertBefore(allRow, panel.firstChild);
+      cbs.forEach(cb => cb.addEventListener('change', update));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const opening = panel.style.display === 'none';
+        document.querySelectorAll('.film-filter-panel').forEach(p => { p.style.display = 'none'; });
+        if (!opening) return;
+        // The table scrolls sideways, which would clip a dropdown inside it,
+        // so the list sits on the page under its button.
+        const r = btn.getBoundingClientRect();
+        panel.style.display = 'block';
+        panel.style.position = 'absolute';
+        panel.style.top = (r.bottom + window.scrollY + 4) + 'px';
+        panel.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - panel.offsetWidth - 8)) + 'px';
+        panel.style.right = 'auto';
+      });
+      panel.addEventListener('click', e => e.stopPropagation());
+      document.addEventListener('click', () => { panel.style.display = 'none'; });
+      controls.push({ reset: () => { cbs.forEach(c => { c.checked = true; }); btn.textContent = 'All'; btn.classList.remove('on'); } });
+      return btn;
+    }
+    const q = el('input', { type: 'search', class: 'film-filter-text', placeholder: 'Filter', 'aria-label': 'Filter ' + headers[ci] }, []);
+    q.addEventListener('input', () => { const v = q.value.trim().toLowerCase(); filters[ci] = v ? { kind: 'text', q: v } : null; render(); });
+    controls.push({ reset: () => { q.value = ''; } });
+    return q;
+  }
+  const thead = el('thead', {}, [el('tr', {}, ths)]);
+  if (withFilters && body0.length > 1) {
+    thead.appendChild(el('tr', { class: 'film-filter-row' }, headers.map((h, i) =>
+      el('th', i === 0 ? { class: 'row-label' } : {}, [filterControl(i)]))));
   }
   render();
-  const table = el('table', { class: 'stats film-table sortable' }, [el('thead', {}, [el('tr', {}, ths)]), tbody]);
-  return el('div', { class: 'table-scroll' }, [table]);
+  const table = el('table', { class: 'stats film-table sortable' }, [thead, tbody]);
+  const scroll = el('div', { class: 'table-scroll' }, [table]);
+  return withFilters ? el('div', { class: 'film-table-wrap' }, [countEl, scroll]) : scroll;
 }
 function buildDefenseSection() {
   const section = el('section', { class: 'view', id: 'defense' }, []);
@@ -10615,8 +10733,11 @@ function buildPlayerReportSection() {
     if (!player) { content.appendChild(text('p', 'pitch-caption', 'No players in the Statto export yet.')); return; }
     if (!games.length) { content.appendChild(text('p', 'pitch-caption', 'Choose at least one game.')); return; }
     content.appendChild(el('h1', { class: 'pr-name' }, [document.createTextNode(player)]));
+    const buckets = playerBuckets();
+    const peerNames = buckets[player] ? Object.keys(buckets).filter(n => n !== player && bucketKey(buckets[n]) === bucketKey(buckets[player])) : [];
+    content.appendChild(prBucketCard(player, buckets, render, n => { playerSel.value = n; playerSel.dispatchEvent(new Event('change')); window.scrollTo(0, 0); }));
     const analysis = el('div', { class: 'pr-part' }, []);
-    renderPlayerAnalysisContent(analysis, [player], games, { impact: false });
+    renderPlayerAnalysisContent(analysis, [player], games, { impact: false, seasonTotals: pool => prPeerTotalsTable(player, pool, peerNames) });
     content.appendChild(analysis);
     const events = filmEvents(games);
     content.appendChild(prDefense(player, games, events));
@@ -10626,6 +10747,230 @@ function buildPlayerReportSection() {
   }
   render();
   return section;
+}
+
+// ---- Peer buckets: O-line / D-line × handler / cutter × MMP / WMP ----
+// Each player's bucket is a best guess from the whole season (every game),
+// which the admin can override; overrides save with the season's data
+// (customDataSections 'playerRoles'), never in the published Team Report.
+function playerRolesStorageKey() { return 'statto-report-player-roles::' + REPORT.teamName + appKeySuffix(); }
+function loadPlayerRoles() {
+  try { const v = JSON.parse(localStorage.getItem(playerRolesStorageKey()) || 'null'); if (v && typeof v === 'object' && v.players) return v; } catch (e) {}
+  return { version: 1, players: {} };
+}
+const PR_HANDLER_SHARE = 0.4;  // the top 40% by handler score (within a gender) are handlers
+function prMedian(list) {
+  const a = list.filter(v => v != null && isFinite(v)).sort((x, y) => x - y);
+  if (!a.length) return null;
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+// The guess for every player, with the evidence: { name: { line, role,
+// gender, why: [..] } }.
+function inferPlayerBuckets() {
+  const genders = REPORT.playerGenders || {};
+  const s = new Map();
+  const row = n => { if (!s.has(n)) s.set(n, { oPts: 0, dPts: 0, possOn: 0, starts: 0, catches: 0, gain: 0 }); return s.get(n); };
+  REPORT.games.forEach(g => (g.points || []).forEach(pt => {
+    const on = (pt.lineup || []).map(e => e.player).filter(Boolean);
+    on.forEach(n => { if (pt.isOffense) row(n).oPts++; else row(n).dPts++; });
+    const byPoss = new Map();
+    (pt.passes || []).forEach(p => { if (!byPoss.has(p.possession)) byPoss.set(p.possession, []); byPoss.get(p.possession).push(p); });
+    byPoss.forEach(list => {
+      on.forEach(n => { row(n).possOn++; });
+      if (list[0] && list[0].thrower) row(list[0].thrower).starts++;
+      list.forEach(p => { if (!p.turnover && p.receiver) { const r = row(p.receiver); r.catches++; r.gain += prYards(p); } });
+    });
+  }));
+  allPlayerNames().forEach(n => row(n));
+  const out = {};
+  const stat = n => {
+    const r = s.get(n);
+    return { startRate: r.possOn ? r.starts / r.possOn : null, avgGain: r.catches ? r.gain / r.catches : null, enough: r.possOn >= 5 && (r.starts + r.catches) >= 5 };
+  };
+  s.forEach((r, n) => {
+    const total = r.oPts + r.dPts;
+    const line = r.oPts >= r.dPts ? 'O' : 'D';
+    const g = genders[n];
+    out[n] = {
+      line, role: 'Cutter', gender: g === 1 ? 'WMP' : g === 0 ? 'MMP' : null,
+      why: [total ? `Started ${r.oPts} points on offense and ${r.dPts} on defense (${Math.round(100 * r.oPts / total)}% offense) → ${line}-line.` : 'Played no points in these games.'],
+    };
+  });
+  // Handler or cutter, ranked within each gender (or the whole team where a
+  // gender isn't set): picking the disc up to start possessions counts
+  // toward handler; long gains on their catches count toward cutter.
+  const groups = new Map();
+  s.forEach((r, n) => { const k = out[n].gender || 'all'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); });
+  groups.forEach(names => {
+    const ok = names.filter(n => stat(n).enough);
+    const mStart = prMedian(ok.map(n => stat(n).startRate)), mGain = prMedian(ok.map(n => stat(n).avgGain));
+    const sd = (vals, m) => { const v = vals.filter(x => x != null); if (v.length < 2) return 1; const sq = v.reduce((a, x) => a + (x - m) * (x - m), 0) / v.length; return Math.sqrt(sq) || 1; };
+    const sdStart = sd(ok.map(n => stat(n).startRate), mStart), sdGain = sd(ok.map(n => stat(n).avgGain), mGain);
+    const score = n => { const t = stat(n); return (t.startRate - mStart) / sdStart - ((t.avgGain == null ? mGain : t.avgGain) - mGain) / sdGain; };
+    const ranked = ok.slice().sort((a, b) => score(b) - score(a));
+    const nHandlers = Math.max(1, Math.round(ranked.length * PR_HANDLER_SHARE));
+    const word = out[names[0]].gender ? out[names[0]].gender + 's' : 'players';
+    names.forEach(n => {
+      const t = stat(n);
+      if (!t.enough) { out[n].why.push('Too few touches this season to tell handler from cutter → cutter (change it below if that’s wrong).'); return; }
+      const rank = ranked.indexOf(n);
+      out[n].role = rank < nHandlers ? 'Handler' : 'Cutter';
+      out[n].why.push(`Picked up the disc to start ${Math.round(100 * t.startRate)}% of the possessions they were on (median among ${word}: ${Math.round(100 * mStart)}%), and their catches gained ${t.avgGain == null ? '–' : t.avgGain.toFixed(1)} yd on average (median: ${mGain == null ? '–' : mGain.toFixed(1)} yd). ` +
+        `That ranks ${rank + 1} of ${ranked.length} ${word} for handling → ${out[n].role.toLowerCase()} (the top ${Math.round(PR_HANDLER_SHARE * 100)}% count as handlers).`);
+    });
+  });
+  if (Object.values(out).some(b => !b.gender)) Object.values(out).forEach(b => { if (!b.gender) b.why.push('Gender (MMP / WMP) isn’t set in the Statto export — set it below.'); });
+  return out;
+}
+// Each player's bucket with the admin's overrides applied.
+function playerBuckets() {
+  const guess = inferPlayerBuckets();
+  const over = loadPlayerRoles().players || {};
+  const out = {};
+  Object.keys(guess).forEach(n => {
+    const o = over[n] || {};
+    out[n] = Object.assign({}, guess[n], { guess: guess[n], overridden: {} });
+    ['line', 'role', 'gender'].forEach(f => { if (o[f]) { out[n][f] = o[f]; out[n].overridden[f] = true; } });
+  });
+  return out;
+}
+function bucketKey(b) { return b.line + '|' + b.role + '|' + (b.gender || ''); }
+function bucketLabel(b) { return b.line + '-line ' + b.role.toLowerCase() + (b.gender ? ' · ' + b.gender : ''); }
+// Save the overrides to the season's data on the site (and this page).
+function savePlayerRoles(roles) {
+  try { localStorage.setItem(playerRolesStorageKey(), JSON.stringify(roles)); } catch (e) {}
+  if (!PLAYER_REPORT) return Promise.resolve(true);
+  const put = (attempt) => fetch(SITE_BASE + '/api/season', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error('Couldn’t load the season (' + r.status + ').'); return r.json(); })
+    .then(j => {
+      const data = Object.assign({ statto: 'custom-data', version: CUSTOM_DATA_VERSION }, j.data || {}, { playerRoles: roles });
+      return fetch(SITE_BASE + '/api/season?rev=' + (j.revision || 0), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+        .then(r => {
+          if (r.status === 409 && attempt < 2) return put(attempt + 1);
+          if (!r.ok) return r.json().catch(() => ({})).then(e => { throw new Error(e.error || ('Couldn’t save (' + r.status + ').')); });
+          return true;
+        });
+    });
+  return put(0);
+}
+
+// The bucket card at the top of the report: which bucket, why, an editor,
+// and the other players in it (click one to open their report).
+let prBucketStatus = '';
+function prBucketCard(name, buckets, onChange, openPlayer) {
+  const b = buckets[name];
+  const card = el('div', { class: 'pr-bucket' }, []);
+  if (!b) return card;
+  card.appendChild(el('div', { class: 'pr-bucket-head' }, [
+    el('span', { class: 'pr-bucket-eyebrow' }, [document.createTextNode('Peer group')]),
+    el('span', { class: 'pr-bucket-label' }, [document.createTextNode(bucketLabel(b))]),
+    Object.keys(b.overridden).length ? el('span', { class: 'pr-bucket-set' }, [document.createTextNode('set by you')]) : null,
+  ]));
+  const why = el('ul', { class: 'pr-bucket-why' }, b.guess.why.map(w => el('li', {}, [document.createTextNode(w)])));
+  card.appendChild(why);
+  const status = el('span', { class: 'pr-bucket-status' }, [document.createTextNode(prBucketStatus)]);
+  const pick = (field, label, opts) => {
+    const sel = el('select', { class: 'de-select', 'aria-label': label, 'data-field': field }, [
+      el('option', { value: '' }, [document.createTextNode('Auto (' + (b.guess[field] ? opts.find(o => o[0] === b.guess[field])[1] : 'not set') + ')')]),
+    ].concat(opts.map(([v, t]) => el('option', { value: v }, [document.createTextNode(t)]))));
+    sel.value = b.overridden[field] ? b[field] : '';
+    sel.addEventListener('change', () => {
+      const roles = loadPlayerRoles();
+      const cur = Object.assign({}, roles.players[name] || {});
+      if (sel.value) cur[field] = sel.value; else delete cur[field];
+      if (Object.keys(cur).length) roles.players[name] = cur; else delete roles.players[name];
+      // Redraw straight away (peers and the peer columns change); the save
+      // finishes in the background and reports on the redrawn card.
+      const show = msg => { prBucketStatus = msg; const st = document.querySelector('.pr-bucket-status'); if (st) st.textContent = msg; };
+      prBucketStatus = 'Saving…';
+      const saving = savePlayerRoles(roles);
+      onChange();
+      saving.then(() => show('Saved')).catch(e => show('Not saved: ' + (e.message || String(e))));
+    });
+    return el('label', { class: 'pr-bucket-pick' }, [el('span', {}, [document.createTextNode(label)]), sel]);
+  };
+  card.appendChild(el('div', { class: 'pr-bucket-edit' }, [
+    pick('line', 'Line', [['O', 'O-line'], ['D', 'D-line']]),
+    pick('role', 'Role', [['Handler', 'Handler'], ['Cutter', 'Cutter']]),
+    pick('gender', 'Gender', [['MMP', 'MMP'], ['WMP', 'WMP']]),
+    status,
+  ]));
+  const peers = Object.keys(buckets).filter(n => n !== name && bucketKey(buckets[n]) === bucketKey(b)).sort();
+  card.appendChild(el('div', { class: 'pr-bucket-peers' }, [
+    el('span', { class: 'pr-bucket-peers-label' }, [document.createTextNode(peers.length ? 'Also in this group (' + peers.length + '):' : 'Nobody else is in this group yet.')]),
+  ].concat(peers.map(n => {
+    const a = el('button', { type: 'button', class: 'pr-peer' }, [document.createTextNode(n)]);
+    a.addEventListener('click', () => openPlayer(n));
+    return a;
+  }))));
+  return card;
+}
+
+// Season Totals with the peer columns: the player, their peers' average,
+// and where they rank (percentile) on the team and among their peers.
+// Percentiles: the share of the others they're ahead of (ties count half);
+// for errors, fewer is better, so a high percentile means fewer errors.
+const PR_PEER_ROWS = [
+  { label: 'Games played', volume: true, get: p => p.gamesPlayed },
+  { label: 'Offensive points', volume: true, get: p => p.offensePlayed },
+  { label: 'Defensive points', volume: true, get: p => p.defensePlayed },
+  { label: 'High-leverage points played', volume: true, get: p => p.highLeveragePointsPlayed },
+  { label: 'Touches', get: p => p.touches },
+  { label: 'Goals', get: p => p.goals },
+  { label: 'Assists', get: p => p.assists },
+  { label: '2nd assists', get: p => p.secondaryAssists },
+  { label: 'Blocks', get: p => p.blocks },
+  { label: 'Thrower errors', lowerBetter: true, get: p => p.throwerErrors },
+  { label: 'Receiver errors', lowerBetter: true, get: p => p.receiverErrors },
+  { label: 'Plus/minus', get: p => p.plusMinus },
+  { label: 'Total scoring efficiency', pct: true, get: p => p.totalScoringEfficiency },
+  { label: 'Offensive scoring efficiency', pct: true, get: p => p.offensiveScoringEfficiency },
+  { label: 'Defensive scoring efficiency', pct: true, get: p => p.defensiveScoringEfficiency },
+  { label: 'Defensive turnover efficiency', pct: true, get: p => p.defensiveTurnoverEfficiency },
+  { label: 'Point recovery', pct: true, get: p => p.pointRecovery },
+];
+function prPercentile(v, others, lowerBetter) {
+  const o = others.filter(x => x != null && isFinite(x));
+  if (v == null || !isFinite(v) || !o.length) return null;
+  let ahead = 0;
+  o.forEach(x => { if (lowerBetter ? v < x : v > x) ahead += 1; else if (v === x) ahead += 0.5; });
+  return Math.round(100 * ahead / o.length);
+}
+function prOrdinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function prPeerTotalsTable(name, statsPool, peerNames) {
+  const me = statsPool.find(r => r.player === name) || zeroPlayerRow(name);
+  const others = statsPool.filter(r => r.player !== name && r.gamesPlayed > 0);
+  const peers = others.filter(r => peerNames.includes(r.player));
+  const fmt = (rd, v) => v == null || !isFinite(v) ? '–' : rd.pct ? fmtPct(Math.round(v * 10) / 10) : (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  // Playing time isn't good or bad, so those rows aren't coloured.
+  const pctCell = (p, rd) => {
+    if (p == null) return el('td', {}, [document.createTextNode('–')]);
+    return el('td', { class: 'pr-pctile ' + (rd.volume ? '' : p >= 67 ? 'hi' : p <= 33 ? 'lo' : '') }, [document.createTextNode(prOrdinal(p))]);
+  };
+  const tbody = el('tbody', {}, PR_PEER_ROWS.map(rd => {
+    const v = rd.get(me);
+    const pv = peers.map(rd.get).filter(x => x != null && isFinite(x));
+    const avg = pv.length ? pv.reduce((a, b) => a + b, 0) / pv.length : null;
+    return el('tr', {}, [
+      el('td', { class: 'row-label' }, [el('span', { class: 'row-label-inner' }, [document.createTextNode(rd.label)])]),
+      el('td', {}, [document.createTextNode(fmt(rd, v))]),
+      el('td', {}, [document.createTextNode(fmt(rd, avg))]),
+      pctCell(prPercentile(v, others.map(rd.get), rd.lowerBetter), rd),
+      pctCell(prPercentile(v, peers.map(rd.get), rd.lowerBetter), rd),
+    ]);
+  }));
+  const th = (t, tip) => el('th', tip ? { title: tip, class: 'has-tip' } : {}, [document.createTextNode(t)]);
+  const table = el('table', { class: 'stats compare pr-peer-table' }, [
+    el('thead', {}, [el('tr', {}, [el('th', { class: 'row-label' }, []), th(name),
+      th('Peer average', 'The average of the other ' + peers.length + ' players in their peer group, over the same games.'),
+      th('Team percentile', 'The share of the ' + others.length + ' other players who played in these games that they’re ahead of (ties count half). For errors, fewer is better.'),
+      th('Peer percentile', 'The same, among the other ' + peers.length + ' players in their peer group.')])]),
+    tbody,
+  ]);
+  return el('div', { class: 'compare-block' }, [el('div', { class: 'table-scroll' }, [table]),
+    el('p', { class: 'pitch-caption' }, [document.createTextNode('Percentiles: the share of the others they’re ahead of (ties count half) — 50th is the middle; green is the top third, red the bottom third (playing-time rows aren’t coloured). For thrower and receiver errors, fewer is better, so a high percentile means fewer errors. ' +
+      (peers.length ? '' : 'Nobody else is in their peer group, so the peer columns are empty.'))])]);
 }
 
 function prPartHead(title, sub) {
@@ -10722,8 +11067,19 @@ function prOffense(name, games, events) {
   h3('Thrower / receiver map');
   part.appendChild(prClickMap(name, games));
 
-  h3('Throws breakdown');
-  part.appendChild(prThrowsBreakdown(name, events));
+  // Throws breakdown, or (switched) the same from their side as a receiver.
+  const tbTitle = el('span', {}, [document.createTextNode('Throws breakdown')]);
+  const tbHolder = el('div', {}, []);
+  const tbRow = el('div', { class: 'section-title-row pr-tb-head' }, [tbTitle]);
+  const drawTb = role => {
+    tbTitle.textContent = role === 'receiver' ? 'Receiver breakdown' : 'Throws breakdown';
+    tbHolder.innerHTML = '';
+    tbHolder.appendChild(prThrowsBreakdown(name, events, role));
+  };
+  tbRow.appendChild(buildToggle('Thrower', 'Receiver', which => drawTb(which === 'a' ? 'thrower' : 'receiver')));
+  part.appendChild(tbRow);
+  part.appendChild(tbHolder);
+  drawTb('thrower');
 
   h3('Their turnovers');
   part.appendChild(prTheirTurnovers(name, events));
@@ -10763,16 +11119,24 @@ function prClickMap(name, games) {
   return wrap;
 }
 
-function prThrowsBreakdown(name, events) {
+// role 'thrower': the throws they made. 'receiver': the throws made to them
+// -- what kinds of throws they get (against the team's mix of all throws),
+// and how often those are completed to them against the team's rate.
+function prThrowsBreakdown(name, events, role) {
+  const recv = role === 'receiver';
   const wrap = el('div', { class: 'pr-tb' }, []);
   const passes = events.filter(e => e.ev.kind === 'pass');
-  const mine = passes.filter(e => e.ev.item.thrower === name);
+  const mine = passes.filter(e => (recv ? e.ev.item.receiver : e.ev.item.thrower) === name);
   const mineTagged = mine.filter(e => e.rec);
   const teamTagged = passes.filter(e => e.rec);
-  wrap.appendChild(text('p', 'pitch-caption', mineTagged.length + ' of ' + mine.length + ' of ' + name + '’s throws are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
-    'For each kind of throw: how much of their throwing it is (bar) against the team’s mix (tick), and how often it’s completed against the team’s completion rate for that throw.'));
+  wrap.appendChild(text('p', 'pitch-caption', recv
+    ? mineTagged.length + ' of the ' + mine.length + ' throws to ' + name + ' are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
+      'For each kind of throw: how much of what they receive it is (bar) against the team’s mix of all throws (tick), and how often it’s completed to them against the team’s completion rate for that throw.'
+    : mineTagged.length + ' of ' + mine.length + ' of ' + name + '’s throws are tagged (team: ' + teamTagged.length + ' of ' + passes.length + '). ' +
+      'For each kind of throw: how much of their throwing it is (bar) against the team’s mix (tick), and how often it’s completed against the team’s completion rate for that throw.'));
   if (!mineTagged.length) return wrap;
-  PR_TB_FIELDS.forEach(f => {
+  const fields = recv ? PR_TB_FIELDS.concat([{ key: 'catch', label: 'Catch' }]) : PR_TB_FIELDS;
+  fields.forEach(f => {
     const me = prThrowSpread(mineTagged, f.key);
     if (!me.tagged) return;
     const tm = prThrowSpread(teamTagged, f.key);
@@ -10780,8 +11144,8 @@ function prThrowsBreakdown(name, events) {
     const keys = vocab.filter(v => me.vals.has(v) || tm.vals.has(v)).concat([...me.vals.keys()].filter(v => !vocab.includes(v)));
     const grid = el('div', { class: 'pr-tb-grid' }, [
       el('div', { class: 'pr-tb-h' }, [document.createTextNode(f.label)]),
-      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Share of their throws (tick: team)')]),
-      el('div', { class: 'pr-tb-h' }, [document.createTextNode('Completion (tick: team)')]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode(recv ? 'Share of throws to them (tick: team)' : 'Share of their throws (tick: team)')]),
+      el('div', { class: 'pr-tb-h' }, [document.createTextNode(recv ? 'Completed to them (tick: team)' : 'Completion (tick: team)')]),
     ]);
     keys.forEach(k => {
       const m = me.vals.get(k) || { n: 0, comp: 0 };
@@ -10797,7 +11161,7 @@ function prThrowsBreakdown(name, events) {
         prBar(comp, tComp, comp != null && tComp != null && comp < tComp ? 'comp below' : 'comp'),
         el('span', { class: 'pr-tb-num' }, [document.createTextNode(Math.round(comp) + '% (' + m.comp + '/' + m.n + ')' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : '') + ' ')]),
         prDiff(comp, tComp, ' pts'),
-      ] : [el('span', { class: 'pr-tb-num film-dim' }, [document.createTextNode('none thrown' + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : ''))])]));
+      ] : [el('span', { class: 'pr-tb-num film-dim' }, [document.createTextNode((recv ? 'none to them' : 'none thrown') + (tComp != null ? ' · team ' + Math.round(tComp) + '%' : ''))])]));
     });
     wrap.appendChild(el('div', { class: 'pr-tb-block' }, [
       el('div', { class: 'pr-tb-title' }, [document.createTextNode(f.label + ' — ' + me.tagged + ' tagged')]), grid]));
