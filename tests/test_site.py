@@ -1472,6 +1472,25 @@ class BrowserTests(unittest.TestCase):
                         "Offensive possessions", "Thrower / receiver map", "Throws breakdown",
                         "Their turnovers", "Turnovers that weren’t their fault", "Puller"):
             self.assertIn(heading, report)
+        # The peer group: a guess with its reasons, the others in it, and the
+        # peer columns on Season Totals.
+        label = page.text_content("#player-report .pr-bucket-label")
+        self.assertRegex(label, r"^[OD]-line (handler|cutter)")
+        self.assertIn("-line", page.text_content("#player-report .pr-bucket-why"))
+        heads = page.eval_on_selector_all("#player-report .pr-peer-table thead th", "t => t.map(x => x.textContent)")
+        self.assertEqual(heads[2:], ["Peer average", "Team percentile", "Peer percentile"])
+        self.assertRegex(page.text_content("#player-report .pr-peer-table tbody tr >> nth=0"), r"\d+(st|nd|rd|th)")
+        # Overriding the line saves with the season and moves them.
+        other = "D" if label.startswith("O") else "O"
+        page.select_option("#player-report .pr-bucket select[data-field=line]", other)
+        page.wait_for_selector("#player-report .pr-bucket-label:has-text('%s-line')" % other)
+        page.wait_for_selector("#player-report .pr-bucket-status:has-text('Saved')")
+        roles = (api.call("GET", "/api/season")[1].get("data") or {}).get("playerRoles") or {}
+        self.assertEqual(roles["players"][pick["puller"]], {"line": other})
+        page.select_option("#player-report .pr-bucket select[data-field=line]", "")
+        page.wait_for_selector("#player-report .pr-bucket-label:has-text('%s')" % label.split(" ")[0])
+        page.wait_for_selector("#player-report .pr-bucket-status:has-text('Saved')")
+
         # Possessions tables sort both ways from their headings.
         first = lambda: page.text_content("#pr-offense .film-table tbody tr:not(.film-foot) td:nth-child(3) >> nth=0")
         page.click("#pr-offense .film-table >> nth=0 >> th:has-text('Touches')")

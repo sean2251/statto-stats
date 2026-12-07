@@ -540,6 +540,25 @@ rest. Filters on several columns apply together; the table says how many rows
 match, and **Clear filters** shows them all again. A totals row hides while a
 filter is on.
 
+- **Peer group** — at the top: which of twelve groups the player is compared
+  with — O-line or D-line, handler or cutter, MMP or WMP — and why.
+  - **Line:** the side they started more points on.
+  - **Handler or cutter:** within their gender, players are ranked by how
+    often they pick up the disc to start a possession (handlers do it more)
+    and how many yards their catches gain (cutters gain more); the top 40% are
+    handlers. Players with too few touches to tell are put down as cutters.
+  - **Gender:** from the Statto export.
+
+  Each guess uses the whole season (every game), whatever games are chosen.
+  Change any of the three with the **Line**, **Role** and **Gender** menus
+  (**Auto** goes back to the guess). Your choice saves with the season, is
+  kept by Season setup's saves and its custom-data export, and is never in
+  the published Team Report. The other players in the group are listed; click
+  one to open their report.
+- **Season Totals** — with three more columns: **Peer average** (the other
+  players in their peer group, over the same games), **Team percentile** and
+  **Peer percentile** (the share of the other players, or of their peers, that
+  they're ahead of, ties counting half; for errors, fewer is better).
 - **Player Analysis** — the same tables as the Team Report's Player Analysis
   tab, for this player: season totals, efficiency, directions, connections and
   what the film says about their throwing.

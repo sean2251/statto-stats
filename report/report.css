@@ -2129,3 +2129,20 @@ body.clip-dock-open main { max-width: none; margin-left: 0; margin-right: calc(v
 .film-filter-count:empty { display: none; }
 .film-table tr.film-filter-none td { color: var(--chalk-dim); font-style: italic; text-align: left; }
 @media print { .film-filter-row { display: none; } }
+/* Player report: peer group card and peer columns */
+.pr-bucket { background: rgba(var(--chalk-rgb),0.05); border: 1px solid rgba(var(--chalk-rgb),0.12); border-radius: 12px; padding: 14px 16px; margin: 8px 0 18px; }
+.pr-bucket-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.pr-bucket-eyebrow { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--chalk-dim); }
+.pr-bucket-label { font-size: 20px; font-weight: 700; color: var(--chalk); }
+.pr-bucket-set { font-size: 11.5px; color: var(--pie-1); font-weight: 700; }
+.pr-bucket-why { margin: 8px 0 10px; padding-left: 18px; font-size: 13px; color: var(--chalk-dim); line-height: 1.5; }
+.pr-bucket-edit { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.pr-bucket-pick { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--chalk-dim); }
+.pr-bucket-status { font-size: 12px; color: var(--chalk-dim); }
+.pr-bucket-peers { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pr-bucket-peers-label { font-size: 12.5px; color: var(--chalk-dim); margin-right: 4px; }
+.pr-peer { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(var(--chalk-rgb),0.22); background: transparent; color: var(--chalk); cursor: pointer; }
+.pr-peer:hover { border-color: var(--chalk); }
+.pr-peer-table td.pr-pctile.hi { color: var(--good); font-weight: 700; }
+.pr-peer-table td.pr-pctile.lo { color: var(--bad); font-weight: 700; }
+@media print { .pr-bucket-edit { display: none; } }
